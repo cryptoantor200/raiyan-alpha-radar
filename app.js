@@ -423,7 +423,7 @@
     st.tokenHistoryFromBlock = $("token-history-from") ? $("token-history-from").value.trim() : st.tokenHistoryFromBlock.trim();
     st.tokenHistoryError = ""; st.tokenHistory = null;
     if (!/^0x[a-f0-9]{40}$/i.test(st.tokenHistoryContract)) { st.tokenHistoryError = "Enter a valid BSC token contract address."; draw(); return; }
-    if (st.tokenHistoryFromBlock && !/^\\d+$/.test(st.tokenHistoryFromBlock)) { st.tokenHistoryError = "Starting block must be a whole number."; draw(); return; }
+    if (st.tokenHistoryFromBlock && !/^\d+$/.test(st.tokenHistoryFromBlock)) { st.tokenHistoryError = "Starting block must be a whole number."; draw(); return; }
     st.tokenHistoryLoading = true; draw();
     var query = "?contract=" + encodeURIComponent(st.tokenHistoryContract);
     if (st.tokenHistoryFromBlock) query += "&fromBlock=" + encodeURIComponent(st.tokenHistoryFromBlock);
