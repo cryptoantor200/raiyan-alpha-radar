@@ -129,7 +129,7 @@
 
     var html = "";
     if (st.tab === "alpha-flow") {
-      html = '<div class="warn"><b>Binance Alpha proxy flow monitor · BSC only.</b> This tracks public ERC-20 transfers into and out of a publicly labelled Alpha proxy. A deposit is evidence of a transfer into the proxy, not a new listing announcement or proof of a future listing.</div>';
+      html = '<div class="warn"><b>Binance Alpha proxy flow monitor · BSC only.</b> This tracks proxy-emitted deposit events for tokens moved into Binance Alpha. It is not a new listing announcement or proof of a future listing.</div>';
       html += '<p class="note">Proxy: <span class="mono">' + esc(st.alphaFlowProxy || "0x73d8bd54f7cf5fab43fe4ef40a62d390644946db") + '</span> · BSC blocks ' +
         Number(st.alphaFlowFrom).toLocaleString() + '–' + Number(st.alphaFlowTo).toLocaleString() +
         (st.alphaFlowUpdatedAt ? ' · Updated ' + fd(Date.parse(st.alphaFlowUpdatedAt)) : '') + '</p>';
@@ -139,32 +139,29 @@
       else if (!st.alphaFlowLoaded) html += '<div class="list"><div class="skel"></div></div>';
       else {
         if (st.alphaFlowStale) html += '<div class="warn">' + esc(st.alphaFlowStale) + '</div>';
-        html += '<p class="note">Recent proxy logs: ' + st.alphaFlows.reduce(function (n, f) { return n + Number(f.depositCount || 0); }, 0) +
-          ' deposits · ' + st.alphaFlows.reduce(function (n, f) { return n + Number(f.withdrawalCount || 0); }, 0) +
-          ' withdrawals · ' + st.alphaFlows.length + ' token contracts.</p>';
+        html += '<p class="note">Recent Alpha proxy deposit events: ' + st.alphaFlows.reduce(function (n, f) { return n + Number(f.depositCount || 0); }, 0) +
+          ' deposits · ' + st.alphaFlows.length + ' token contracts.</p>';
         if (!st.alphaFlows.length) html += '<div class="empty">No Alpha proxy token transfers found in this recent block window.</div>';
         else html += '<div class="list">' + st.alphaFlows.map(function (f) {
           var status = !st.alphaFlowAlphaListAvailable ? '<span class="badge u">ALPHA LIST CHECK UNAVAILABLE</span>' :
             (f.alphaListed ? '<span class="badge n">MATCHED IN ALPHA LIST</span>' : '<span class="badge u">NOT MATCHED IN CURRENT ALPHA FEED</span>');
           var amount = function (v, raw) { return v === null || v === undefined ? esc(raw) + ' raw units' : esc(v); };
           var events = (f.events || []).slice(0, 6).map(function (ev) {
-            var side = ev.direction === 'deposit' ? 'WALLET → ALPHA PROXY' : 'ALPHA PROXY → WALLET';
-            return '<div class="note">' + side + ' · block ' + Number(ev.blockNumber).toLocaleString() +
-              ' · <span class="mono">' + esc(sh(ev.from)) + '</span> → <span class="mono">' + esc(sh(ev.to)) + '</span>' +
+            return '<div class="note">WALLET → ALPHA PROXY · block ' + Number(ev.blockNumber).toLocaleString() +
+              ' · wallet <span class="mono">' + esc(sh(ev.wallet)) + '</span>' +
               (ev.txHash ? ' · <a class="lk" href="https://bscscan.com/tx/' + esc(ev.txHash) + '" target="_blank" rel="noopener noreferrer">BscScan tx</a>' : '') + '</div>';
           }).join('');
           return '<article class="card"><div class="nm">' + esc(f.name || f.symbol || 'Unknown token') +
             (f.symbol ? ' <span class="sym">' + esc(f.symbol) + '</span>' : '') + '</div><div class="chips">' + status +
             '<span class="badge">BSC</span></div><div class="ca"><span class="mono">' + esc(f.contract) +
             '</span><button class="btn g" data-copy="' + esc(f.contract) + '">Copy</button></div>' +
-            '<dl class="meta"><div><dt>Deposits into Alpha proxy</dt><dd>' + Number(f.depositCount).toLocaleString() +
-            ' · ' + amount(f.depositAmount, f.depositRaw) + '</dd></div><div><dt>Withdrawals from proxy</dt><dd>' +
-            Number(f.withdrawalCount).toLocaleString() + ' · ' + amount(f.withdrawalAmount, f.withdrawalRaw) +
-            '</dd></div><div><dt>Net token flow</dt><dd>' + amount(f.netAmount, f.netRaw) + '</dd></div>' +
-            '<div><dt>Block range</dt><dd>' + Number(f.firstBlock).toLocaleString() + '–' + Number(f.lastBlock).toLocaleString() +
+            '<dl class="meta"><div><dt>Alpha proxy deposit events</dt><dd>' + Number(f.depositCount).toLocaleString() +
+            '</dd></div><div><dt>Unique wallets</dt><dd>' + Number(f.uniqueWallets).toLocaleString() +
+            '</dd></div><div><dt>Total token amount</dt><dd>' + amount(f.depositAmount, f.depositRaw) +
+            '</dd></div><div><dt>Block range</dt><dd>' + Number(f.firstBlock).toLocaleString() + '–' + Number(f.lastBlock).toLocaleString() +
             '</dd></div></dl>' + events + '</article>';
         }).join('') + '</div>';
-        html += '<p class="note">Binance’s public FAQ says Alpha accounts have no standalone deposit address and supported assets move through Binance Wallet before Alpha. This proxy label is based on public explorer/third-party on-chain evidence, not an official Binance address registry. A token absent from the current Alpha API match may reflect chain/list mapping limits.</p>';
+        html += '<p class="note">Binance’s public FAQ says Alpha accounts have no standalone deposit address and supported assets move through Binance Wallet before Alpha. This proxy label and event signature are based on public explorer/third-party on-chain evidence, not an official Binance address registry. A token absent from the current Alpha API match may reflect chain/list mapping limits.</p>';
       }
     } else if (st.tab === "early") {
       html = '<div class="warn"><b>Unverified BSC activity signals.</b> These are DEX Screener profile-listed tokens with recent market activity, not Binance Alpha predictions or confirmed listings. Verify contracts and risks independently.</div>';
