@@ -77,10 +77,13 @@ async function fetchJson(url, timeoutMs) {
 
 // DEX candidates are activity signals only, never predictions of a Binance listing.
 async function fetchEarly() {
-  if (!cache) { try { await getAlpha(); } catch (e) {} }
+  // Fail closed: never label a token as a pre-Alpha candidate if the current
+  // Binance Alpha list could not be loaded and checked successfully.
+  const alphaPayload = await getAlpha();
+  if (!alphaPayload || !Array.isArray(alphaPayload.tokens)) throw new Error("Binance Alpha list unavailable; candidate scan paused for safety");
+  const alpha = new Set(alphaPayload.tokens.map(t => String(t.contract).toLowerCase()));
   const profiles = await fetchJson(DEX_PROFILES, 10000);
   if (!Array.isArray(profiles)) throw new Error("Unexpected DEX Screener profile response");
-  const alpha = new Set((cache && cache.payload.tokens || []).map(t => String(t.contract).toLowerCase()));
   const candidates = profiles.filter(p => p && String(p.chainId).toLowerCase() === "bsc" &&
     typeof p.tokenAddress === "string" && /^0x[a-f0-9]{40}$/i.test(p.tokenAddress) &&
     !alpha.has(p.tokenAddress.toLowerCase()));
