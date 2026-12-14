@@ -132,6 +132,10 @@ test("auto monitor fails over when configured RPC rejects address-less Transfer 
 test("auto monitor splits log ranges when RPC returns -32005 limit exceeded", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-arrival-limit-"));
   const stateFile = path.join(dir, "state.json");
+  fs.writeFileSync(stateFile, JSON.stringify({
+    network: "BSC", proxyAddress: PROXY, lastScannedBlock: 0,
+    initializedAt: new Date().toISOString(), lastScanAt: null, lastError: null, tokens: []
+  }));
   const ranges = [];
   const fetchMock = async (_url, init) => {
     const req = JSON.parse(init.body);
