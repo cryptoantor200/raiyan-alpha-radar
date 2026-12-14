@@ -111,6 +111,8 @@ async function scanWalletActivity(candidates, options) {
         if (repeatRecipients >= 5) activityScore += 10;
         if (largeTransferEvents !== null && largeTransferEvents >= 1) activityScore += 15;
         if (largeTransferEvents !== null && largeTransferEvents >= 5) activityScore += 10;
+        // The raw weights can total 110; keep the public score within its 0–100 scale.
+        activityScore = Math.min(100, Math.max(0, activityScore));
         const activityLevel = activityScore >= 65 ? "high" : activityScore >= 35 ? "medium" : "low";
         results.push({
           name: String(candidate.name || "Unknown token"),
