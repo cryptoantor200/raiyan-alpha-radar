@@ -127,7 +127,9 @@ function createAlphaArrivalMonitor(options) {
         let end = Math.min(head, start + chunkBlocks - 1);
         let logs;
         let waitingForRpcHead = false;
-        for (let attempt = 0; attempt < 3; attempt++) {
+        // Providers may cap the number of logs returned even for a valid range.
+        // On -32005, bisect the range and retry without narrowing token addresses.
+        while (true) {
           try {
             logs = await rpc("eth_getLogs", [{
               fromBlock: "0x" + start.toString(16), toBlock: "0x" + end.toString(16),
@@ -135,7 +137,14 @@ function createAlphaArrivalMonitor(options) {
             }]);
             break;
           } catch (error) {
-            const match = /head\s+(\d+)/i.exec(error.message || "");
+            const message = error.message || "";
+            const limitExceeded = /BSC RPC -32005|limit exceeded|too many results|response size exceeded/i.test(message);
+            if (limitExceeded) {
+              if (end <= start) throw error;
+              end = start + Math.floor((end - start) / 2);
+              continue;
+            }
+            const match = /head\s+(\d+)/i.exec(message);
             if (!match) throw error;
             const rpcHead = Number(match[1]);
             if (!Number.isSafeInteger(rpcHead) || rpcHead < start) {
@@ -143,7 +152,6 @@ function createAlphaArrivalMonitor(options) {
               break;
             }
             end = Math.min(end, rpcHead);
-            if (attempt === 2) throw error;
           }
         }
         if (waitingForRpcHead) { pausedForRpcHead = true; break; }
