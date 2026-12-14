@@ -470,17 +470,31 @@ function getOwnerExchangeFlows() {
   if (ownerFlowCache && Date.now() - ownerFlowCache.at < 2 * 60 * 1000) return Promise.resolve(ownerFlowCache.payload);
   if (!ownerFlowInflight) ownerFlowInflight = (async () => {
     try {
-      const early = await getEarly();
-      if (!early || !Array.isArray(early.candidates)) throw new Error("Early Detection candidates unavailable");
-      const combined = early.candidates.map(item => ({ ...item, radarStatus: "qualified" }))
-        .concat((Array.isArray(early.watchlist) ? early.watchlist : []).map(item => ({ ...item, radarStatus: "watchlist" })));
-      const unique = Array.from(new Map(combined.map(item => [String(item.contract || "").toLowerCase(), item])).values())
-        .sort((a, b) => Number(b.volume24h || 0) - Number(a.volume24h || 0)).slice(0, 15);
-      const data = await scanOwnerExchangeFlows(unique, { maxTokens: 15, windowBlocks: 1200 });
-      data.radarTokensAvailable = combined.length;
+      const [earlyResult, alphaResult] = await Promise.allSettled([getEarly(), getAlpha()]);
+      const early = earlyResult.status === "fulfilled" ? earlyResult.value : null;
+      const alpha = alphaResult.status === "fulfilled" ? alphaResult.value : null;
+      const earlyTokens = early && Array.isArray(early.candidates) ? early.candidates.map(item => ({ ...item, radarStatus: "qualified", radarSource: "Early Detection", alphaListed: false })) : [];
+      const watchTokens = early && Array.isArray(early.watchlist) ? early.watchlist.map(item => ({ ...item, radarStatus: "watchlist", radarSource: "Low-liquidity watchlist", alphaListed: false })) : [];
+      const listedTokens = alpha && Array.isArray(alpha.tokens) ? alpha.tokens
+        .filter(item => (/bsc|bnb smart chain/i.test(String(item.network || "")) || String(item.chainId) === "56") && /^0x[a-f0-9]{40}$/i.test(String(item.contract || "")))
+        .map(item => ({ ...item, radarStatus: "alpha-listed", radarSource: "Binance Alpha token list", alphaListed: true, volume24h: 0 }))
+        .sort((a, b) => Number(b.listingTime || 0) - Number(a.listingTime || 0)) : [];
+      const earlyUnique = Array.from(new Map(earlyTokens.concat(watchTokens).map(item => [String(item.contract || "").toLowerCase(), item])).values())
+        .sort((a, b) => Number(b.volume24h || 0) - Number(a.volume24h || 0)).slice(0, 5);
+      const alphaUnique = Array.from(new Map(listedTokens.map(item => [String(item.contract || "").toLowerCase(), item])).values()).slice(0, 15);
+      const unique = Array.from(new Map(alphaUnique.concat(earlyUnique).map(item => [String(item.contract || "").toLowerCase(), item])).values()).slice(0, 20);
+      if (!unique.length) throw new Error("No BSC Alpha-listed tokens or Early Detection candidates are currently available to scan");
+      const data = await scanOwnerExchangeFlows(unique, { maxTokens: 20, windowBlocks: 1200 });
+      data.radarTokensAvailable = earlyTokens.length + watchTokens.length;
+      data.alphaListedTokensAvailable = listedTokens.length;
+      data.alphaListedTokensScanned = unique.filter(item => item.alphaListed).length;
+      data.earlyTokensScanned = unique.filter(item => !item.alphaListed).length;
+      data.alphaListAvailable = !!alpha;
       data.results = data.results.map(result => {
         const match = unique.find(item => String(item.contract).toLowerCase() === result.contract.toLowerCase());
-        return { ...result, radarStatus: match ? match.radarStatus : null, radarName: match ? match.name : result.name };
+        return { ...result, radarStatus: match ? match.radarStatus : null, radarSource: match ? match.radarSource : null,
+          alphaListed: !!(match && match.alphaListed), listingTime: match ? match.listingTime || null : null,
+          radarName: match ? match.name : result.name };
       });
       ownerFlowCache = { at: Date.now(), payload: data };
       return data;
