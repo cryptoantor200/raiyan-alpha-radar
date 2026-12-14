@@ -94,7 +94,7 @@ async function scanOwnerExchangeFlows(tokens, options) {
           if(raw<=0n) continue;
           const exchange=EXCHANGE_MAP.get(to)||null;
           events.push({
-            from,to,rawAmount:raw.toString(),
+            contract,from,to,rawAmount:raw.toString(),
             amount:validDecimals===null?null:units(raw,validDecimals),
             exchange:exchange?exchange.exchange:null,
             exchangeLabel:exchange?exchange.label:null,
