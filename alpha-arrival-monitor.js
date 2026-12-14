@@ -100,14 +100,32 @@ function createAlphaArrivalMonitor(options) {
         state.initializedAt = new Date().toISOString();
         state.lastScannedBlock = head - 1;
       }
-      const fromBlock = state.lastScannedBlock + 1;
+      let start = state.lastScannedBlock + 1;
       let found = 0;
-      for (let start = fromBlock; start <= head; start += chunkBlocks) {
-        const end = Math.min(head, start + chunkBlocks - 1);
-        const logs = await rpc("eth_getLogs", [{
-          fromBlock: "0x" + start.toString(16), toBlock: "0x" + end.toString(16),
-          topics: [TRANSFER_TOPIC, null, pad(PROXY)]
-        }]);
+      while (start <= head) {
+        let end = Math.min(head, start + chunkBlocks - 1);
+        let logs;
+        let waitingForRpcHead = false;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            logs = await rpc("eth_getLogs", [{
+              fromBlock: "0x" + start.toString(16), toBlock: "0x" + end.toString(16),
+              topics: [TRANSFER_TOPIC, null, pad(PROXY)]
+            }]);
+            break;
+          } catch (error) {
+            const match = /head\\s+(\\d+)/i.exec(error.message || "");
+            if (!match) throw error;
+            const rpcHead = Number(match[1]);
+            if (!Number.isSafeInteger(rpcHead) || rpcHead < start) {
+              waitingForRpcHead = true;
+              break;
+            }
+            end = Math.min(end, rpcHead);
+            if (attempt === 2) throw error;
+          }
+        }
+        if (waitingForRpcHead) break;
         if (!Array.isArray(logs)) throw new Error("BSC RPC returned invalid Transfer logs");
         for (const log of logs) {
           if (!log || !Array.isArray(log.topics) || log.topics.length < 3 || !/^0x[a-f0-9]{40}$/i.test(log.address || "")) continue;
@@ -148,6 +166,7 @@ function createAlphaArrivalMonitor(options) {
         state.lastScanAt = new Date().toISOString();
         state.lastError = null;
         save();
+        start = end + 1;
       }
       state.lastScannedBlock = Math.max(state.lastScannedBlock, head);
       state.lastScanAt = new Date().toISOString();
