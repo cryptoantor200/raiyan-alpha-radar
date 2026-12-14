@@ -42,7 +42,15 @@ function draw() {
   document.querySelectorAll(".tab").forEach(function (b) { b.classList.toggle("on", b.dataset.t === st.tab); b.setAttribute("aria-selected", b.dataset.t === st.tab); });
   var h = "";
   if (st.tab === "early") {
-    h = '<div class="warn"><b>No early-detection source connected.</b> Binance\u2019s public Alpha API only lists tokens already on Alpha. Pre-listing signals need a separate data source, so nothing is shown here and nothing is invented.</div>';
+    h = '<div class="warn"><b>Unverified BSC activity signals.</b> These are DEX Screener profile-listed tokens with recent market activity, not Binance Alpha predictions or confirmed listings. Verify contracts and risks independently.</div>';
+    if (st.earlyErr && !st.earlyLoaded) h += '<div class="err">Could not load candidate signals: ' + esc(st.earlyErr) + '<br><button class="btn" data-act="early-refresh">Try again</button></div>';
+    else if (!st.earlyLoaded) h += '<div class="list"><div class="skel"></div><div class="skel"></div></div>';
+    else {
+      if (st.earlyStale) h += '<div class="warn">Showing last successful candidate data. Latest refresh failed: ' + esc(st.earlyStale) + '</div>';
+      h += '<p class="note">Source: DEX Screener public API · ' + st.earlyScanned + ' BSC profiles checked · ' + (st.earlyUpdatedAt ? 'Updated ' + fd(Date.parse(st.earlyUpdatedAt)) : 'Not updated') + '. Filters: liquidity ≥ $10k, 24h volume ≥ $5k, ≥30 transactions, pair age ≤30 days.</p>';
+      var candidates = st.candidates.filter(function(t) { return !st.term || (t.name + t.symbol + t.contract).toLowerCase().indexOf(st.term.toLowerCase()) > -1; });
+      h += candidates.length ? '<div class="list">' + candidates.map(earlyCard).join("") + '</div>' : '<div class="empty">No BSC candidates currently pass these filters.</div>';
+    }
   } else if (!st.loaded) {
     h = st.err ? '<div class="err"><b>Could not load Alpha tokens.</b><br>' + esc(st.err) + '<br><button class="btn" style="margin-top:10px" data-act="refresh">Try again</button></div>'
       : '<div class="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
@@ -91,7 +99,8 @@ document.addEventListener("click", function (e) {
   var c = e.target.closest("[data-copy],[data-x],[data-t],[data-act],#rf,.card"); if (!c) return;
   if (c.dataset.copy) { e.stopPropagation(); copy(c.dataset.copy); }
   else if (c.dataset.x) closeT();
-  else if (c.dataset.t) { st.tab = c.dataset.t; st.limit = 60; history.replaceState(null, "", "#" + st.tab); draw(); }
+  else if (c.dataset.t) { st.tab = c.dataset.t; st.limit = 60; history.replaceState(null, "", "#" + st.tab); draw(); if (st.tab === "early") loadEarly(); }
+  else if (c.dataset.act === "early-refresh") loadEarly();
   else if (c.dataset.act === "more") { st.limit += 60; draw(); }
   else if (c.dataset.act === "refresh" || c.id === "rf") load();
   else if (c.dataset.id) openT(c.dataset.id);
@@ -101,7 +110,8 @@ document.addEventListener("error", function (e) { var i = e.target; if (i && i.t
 $("q").addEventListener("input", function (e) { st.term = e.target.value.trim(); st.limit = 60; draw(); });
 var h0 = location.hash.slice(1); if (h0 === "new" || h0 === "early") st.tab = h0;
 draw(); load();
-setInterval(function () { if (!document.hidden) load(); }, REFRESH_MS);
+if (st.tab === "early") loadEarly();
+setInterval(function () { if (!document.hidden) { load(); if (st.tab === "early") loadEarly(); } }, REFRESH_MS);
 })();
  + Number(t.liquidityUsd).toLocaleString() + '</dd></div>' +
     '<div><dt>24h volume</dt><dd>
