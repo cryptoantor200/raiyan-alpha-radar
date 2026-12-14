@@ -39,7 +39,7 @@ const mockFetch = async (_url, options) => {
 (async () => {
   assert.equal(decodeAbiString(encodeString("TST")), "TST");
   assert.equal(formatUnits(2500000000n, 8), "25");
-  const result = await scanAlphaProxyFlows([], { fetch:mockFetch, windowBlocks:500 });
+  const result = await scanAlphaProxyFlows({ fetch:mockFetch, windowBlocks:500 });
   assert.equal(result.ok, true);
   assert.equal(result.proxyAddress, ALPHA_PROXY);
   assert.equal(result.incomingEvents, 1);
