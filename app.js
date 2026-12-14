@@ -121,6 +121,15 @@
             cardHtml += '<div><dt>Unique recipients</dt><dd>' + Number(t.uniqueRecipients).toLocaleString() + '</dd></div>';
             cardHtml += '<div><dt>24h DEX volume</dt><dd>$' + Number(t.volume24h).toLocaleString() + '</dd></div></dl>';
             cardHtml += '<div class="ca"><span class="mono">' + esc(sh(t.contract)) + '</span><button class="btn g" data-copy="' + esc(t.contract) + '">Copy</button></div>';
+            if (t.contractChecks) {
+              var cc = t.contractChecks;
+              cardHtml += '<div class="note">Read-only contract checks (not an audit): bytecode ' + (cc.bytecodePresent ? 'present' : 'not confirmed') +
+                ' · owner(): ' + esc(cc.ownerStatus) + ' · proxy: ' + (cc.proxyDetected ? 'implementation slot detected' : 'not detected / unknown') +
+                (cc.decimals !== null ? ' · decimals: ' + Number(cc.decimals) : '') +
+                (cc.totalSupplyRaw ? ' · raw totalSupply: ' + esc(cc.totalSupplyRaw) : '') + '</div>';
+              if (cc.ownerAddress) cardHtml += '<div class="note">owner(): <span class="mono">' + esc(cc.ownerAddress) + '</span></div>';
+              if (cc.proxyImplementation) cardHtml += '<div class="note">Proxy implementation: <span class="mono">' + esc(cc.proxyImplementation) + '</span></div>';
+            }
             if (t.pairUrl) cardHtml += '<p class="note"><a class="lk" href="' + esc(t.pairUrl) + '" target="_blank" rel="noopener noreferrer">View DEX pair</a></p>';
             return cardHtml + '</article>';
           }).join("") + '</div>';
