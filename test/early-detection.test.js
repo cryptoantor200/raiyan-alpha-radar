@@ -10,6 +10,7 @@ const boostedCandidate = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const lowLiquidityCandidate = "0xffffffffffffffffffffffffffffffffffffffff";
 const geckoCandidate = "0x9999999999999999999999999999999999999999";
 const wbnbAddress = "0xdddddddddddddddddddddddddddddddddddddddd";
+const upstreamCalls = new Map();
 const dataDir = path.join("/tmp", "raiyan-radar-test-" + process.pid);
 process.env.RADAR_DATA_DIR = dataDir;
 process.env.PORT = "4174";
@@ -20,6 +21,10 @@ const json = value => new Response(JSON.stringify(value), {
 
 global.fetch = async url => {
   url = String(url);
+  upstreamCalls.set(url, (upstreamCalls.get(url) || 0) + 1);
+  if (url.includes("/token-boosts/latest/v1") && upstreamCalls.get(url) === 1) {
+    return new Response("rate limited", { status: 429, headers: { "retry-after": "0" } });
+  }
   if (url.includes("/alpha/all/token/list")) {
     return json({ code: "000000", data: [{
       alphaId: "alpha-1", name: "Already Alpha", symbol: "ALPHA",
@@ -165,6 +170,16 @@ function request(pathname) {
   assert.equal(manualResult.bestPair.volume24h, 12000);
   assert.ok(manualResult.discoverySources.includes("profiles"));
   assert.ok(manualResult.discoverySources.includes("GeckoTerminal new pools"));
+
+  // Discovery feed calls are cached across Early Detection and manual review.
+  // The latest-boosts provider is deliberately rate-limited once to verify retry.
+  const callsFor = fragment => Array.from(upstreamCalls.entries()).find(([url]) => url.includes(fragment))?.[1] || 0;
+  assert.equal(callsFor("/token-profiles/latest/v1"), 1);
+  assert.equal(callsFor("/token-boosts/latest/v1"), 2);
+  assert.equal(callsFor("/token-boosts/top/v1"), 1);
+  assert.equal(callsFor("/community-takeovers/latest/v1"), 1);
+  assert.equal(callsFor("/networks/bsc/new_pools"), 1);
+  assert.equal(callsFor("/networks/bsc/trending_pools"), 1);
 
   const quoteOnly = await request("/api/contract-review?address=" + quoteCandidate);
   assert.equal(quoteOnly.status, 200, quoteOnly.body);
