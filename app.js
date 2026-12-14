@@ -172,14 +172,19 @@
       if (st.walletErr && !st.walletLoaded) html += '<div class="err">' + esc(st.walletErr) + '</div>';
       else if (!st.walletLoaded) html += '<div class="list"><div class="skel"></div></div>';
       else {
-        html += '<p class="note">Scanned BSC blocks ' + st.walletFrom + '–' + st.walletTo + '.</p>';
+        html += '<p class="note">Scanned BSC blocks ' + st.walletFrom + '–' + st.walletTo +
+          '. Radar tokens available: ' + Number(st.walletAvailable || st.walletResults.length) +
+          ' · scanned: ' + Number(st.walletScanned || st.walletResults.length) + ' (top 20 by 24h volume).</p>';
         if (st.walletResults.length) {
           html += '<div class="list">' + st.walletResults.map(function(t) {
             var cardHtml = '<article class="card"><div class="nm">' + esc(t.name) + ' <span class="sym">' + esc(t.symbol) + '</span></div>';
-            cardHtml += '<div class="chips"><span class="net">BSC</span><span class="badge u">ON-CHAIN SIGNAL</span></div>';
+            cardHtml += '<div class="chips"><span class="net">BSC</span><span class="badge u">ON-CHAIN SIGNAL</span>' +
+              (t.radarStatus === "watchlist" ? '<span class="badge">LOW-LIQUIDITY WATCHLIST</span>' : '<span class="badge n">RADAR QUALIFIED</span>') + '</div>';
             cardHtml += '<dl class="meta"><div><dt>Transfer events</dt><dd>' + Number(t.transferEvents).toLocaleString() + '</dd></div>';
             cardHtml += '<div><dt>Unique recipients</dt><dd>' + Number(t.uniqueRecipients).toLocaleString() + '</dd></div>';
-            cardHtml += '<div><dt>24h DEX volume</dt><dd>$' + Number(t.volume24h).toLocaleString() + '</dd></div></dl>';
+            cardHtml += '<div><dt>24h DEX volume</dt><dd>$' + Number(t.volume24h).toLocaleString() + '</dd></div>';
+            cardHtml += '<div><dt>Liquidity</dt><dd>$' + Number(t.liquidityUsd || 0).toLocaleString() + '</dd></div>';
+            cardHtml += '<div><dt>24h DEX transactions</dt><dd>' + Number(t.txns24h || 0).toLocaleString() + '</dd></div></dl>';
             cardHtml += '<div class="ca"><span class="mono">' + esc(sh(t.contract)) + '</span><button class="btn g" data-copy="' + esc(t.contract) + '">Copy</button></div>';
             if (t.contractChecks) {
               var cc = t.contractChecks;
@@ -251,6 +256,8 @@
       .then(function (j) {
         if (!j.ok || !Array.isArray(j.results)) throw new Error(j.error || "Wallet activity unavailable");
         st.walletResults = j.results; st.walletFrom = j.fromBlock || 0; st.walletTo = j.toBlock || 0;
+        st.walletAvailable = j.radarTokensAvailable || j.results.length;
+        st.walletScanned = j.radarTokensScanned || j.scanned || j.results.length;
         st.walletLoaded = true;
       })
       .catch(function (e) {
