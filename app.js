@@ -450,7 +450,7 @@
     } else if (c.dataset.act === "contract-review") reviewContract();
     else if (c.dataset.act === "early-refresh") loadEarly();
     else if (c.dataset.act === "alpha-flow-refresh") loadAlphaFlows();
-    else if (c.dataset.act === "owner-exchange-refresh") loadOwnerExchangeFlows();\n    else if (c.dataset.act === "owner-exchange-refresh") loadOwnerExchangeFlows();
+    else if (c.dataset.act === "owner-exchange-refresh") loadOwnerExchangeFlows();
     else if (c.dataset.act === "more") { st.limit += 60; draw(); }
     else if (c.dataset.act === "refresh" || c.id === "rf") load();
     else if (c.dataset.id) openT(c.dataset.id);
