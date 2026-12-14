@@ -166,7 +166,7 @@
         }).join('') + '</div>';
         html += '<p class="note">Binance’s public FAQ says Alpha accounts have no standalone deposit address and supported assets move through Binance Wallet before Alpha. This proxy label is based on public explorer/third-party on-chain evidence, not an official Binance address registry. A token absent from the current Alpha API match may reflect chain/list mapping limits.</p>';
       }
-    if (st.tab === "early") {
+    } else if (st.tab === "early") {
       html = '<div class="warn"><b>Unverified BSC activity signals.</b> These are DEX Screener profile-listed tokens with recent market activity, not Binance Alpha predictions or confirmed listings. Verify contracts and risks independently.</div>';
       html += manualReviewHtml();
       if (st.earlyErr && !st.earlyLoaded) {
