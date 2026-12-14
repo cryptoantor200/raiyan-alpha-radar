@@ -1,0 +1,54 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { createAlphaArrivalMonitor, PROXY, TRANSFER_TOPIC } = require("../alpha-arrival-monitor");
+
+const TOKEN = "0x1111111111111111111111111111111111111111";
+const FROM = "0x2222222222222222222222222222222222222222";
+const topic = address => "0x" + address.slice(2).toLowerCase().padStart(64, "0");
+const log = {
+  address: TOKEN, topics: [TRANSFER_TOPIC, topic(FROM), topic(PROXY)],
+  data: "0x" + (2500000000000000000n).toString(16).padStart(64, "0"),
+  blockNumber: "0x64", transactionHash: "0x" + "a".repeat(64), logIndex: "0x0"
+};
+
+test("auto monitor records incoming token transfers and persists them without duplicates", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-arrival-"));
+  const stateFile = path.join(dir, "state.json");
+  let head = 100, includeLog = true;
+  const fetchMock = async (_url, init) => {
+    const req = JSON.parse(init.body);
+    let result;
+    if (req.method === "eth_blockNumber") result = "0x" + head.toString(16);
+    else if (req.method === "eth_getLogs") result = includeLog ? [log, log] : [];
+    else if (req.method === "eth_call") result = req.params[0].data === "0x313ce567" ? "0x12" : null;
+    else throw new Error("Unexpected method " + req.method);
+    return { ok: true, json: async () => ({ result }) };
+  };
+  try {
+    const monitor = createAlphaArrivalMonitor({ fetch: fetchMock, stateFile, intervalMs: 120000 });
+    const first = await monitor.poll();
+    assert.equal(first.detectedThisScan, 1);
+    assert.equal(first.tokens.length, 1);
+    assert.equal(first.tokens[0].contract, TOKEN);
+    assert.equal(first.tokens[0].inboundCount, 1);
+    assert.equal(first.tokens[0].events[0].amount, "2.5");
+    assert.equal(first.lastScannedBlock, 100);
+
+    head = 105; includeLog = false;
+    const second = await monitor.poll();
+    assert.equal(second.detectedThisScan, 0);
+    assert.equal(second.tokens.length, 1);
+    assert.equal(second.tokens[0].inboundCount, 1);
+
+    const restarted = createAlphaArrivalMonitor({ fetch: fetchMock, stateFile });
+    assert.equal(restarted.getState().tokens.length, 1);
+    assert.equal(restarted.getState().tokens[0].contract, TOKEN);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -5,6 +5,8 @@ const { scanWalletActivity } = require("./wallet-activity");
 const { scanAlphaProxyFlows } = require("./alpha-flow");
 const { scanOwnerExchangeFlows } = require("./owner-exchange-flow");
 const { scanTokenProxyHistory } = require("./token-proxy-history");
+const { createAlphaArrivalMonitor } = require("./alpha-arrival-monitor");
+const alphaArrivalMonitor = createAlphaArrivalMonitor({ intervalMs: 120000 });
 const PORT = process.env.PORT || 3000;
 const SRC = "https://www.binance.com/bapi/defi/v1/public/wallet-direct/buw/wallet/cex/alpha/all/token/list";
 const TTL = 60 * 1000;
@@ -560,6 +562,12 @@ http.createServer(async (req, res) => {
     }
     return;
   }
+  if (url === "/api/alpha-arrivals") {
+    const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
+    res.writeHead(200, h);
+    res.end(JSON.stringify({ ok: true, ...alphaArrivalMonitor.getState() }));
+    return;
+  }
   if (url === "/api/token-proxy-history") {
     const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
     const params = new URL(req.url, "http://localhost").searchParams;
@@ -606,4 +614,7 @@ http.createServer(async (req, res) => {
     if (e) { res.writeHead(500, SEC); return res.end("Server error"); }
     res.writeHead(200, { ...SEC, "Content-Type": f[1] }); res.end(b);
   });
-}).listen(PORT, () => console.log("Raiyan Alpha Radar on http://localhost:" + PORT));
+}).listen(PORT, () => {
+  console.log("Raiyan Alpha Radar on http://localhost:" + PORT);
+  alphaArrivalMonitor.start();
+});

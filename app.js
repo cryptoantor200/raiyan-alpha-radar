@@ -9,7 +9,8 @@
     contractInput: "", contractReview: null, contractReviewLoading: false, contractReviewError: "",
     alphaFlowLoaded: false, alphaFlowLoading: false, alphaFlowError: "", alphaFlowFrom: 0, alphaFlowTo: 0, alphaFlowUpdatedAt: null, alphaFlowProxy: "",
     ownerExchangeLoaded: false, ownerExchangeLoading: false, ownerExchangeError: "", ownerExchangeFrom: 0, ownerExchangeTo: 0, ownerExchangeUpdatedAt: null, ownerExchangeWallets: [],
-    tokenHistoryContract: "", tokenHistoryFromBlock: "", tokenHistory: null, tokenHistoryLoading: false, tokenHistoryError: ""
+    tokenHistoryContract: "", tokenHistoryFromBlock: "", tokenHistory: null, tokenHistoryLoading: false, tokenHistoryError: "",
+    autoArrivalState: null, autoArrivalLoading: false, autoArrivalError: ""
   };
   var REFRESH_MS = 5 * 60 * 1000;
 
@@ -216,6 +217,31 @@
         }).join('') + '</div>';
         html += '<p class="note">Binance’s public FAQ says Alpha accounts have no standalone deposit address and supported assets move through Binance Wallet before Alpha. This proxy label and event signature are based on public explorer/third-party on-chain evidence, not an official Binance address registry. A token absent from the current Alpha API match may reflect chain/list mapping limits.</p>';
       }
+    } else if (st.tab === "auto-arrival") {
+      var arrivals = st.autoArrivalState;
+      html = '<div class="warn"><b>Automatic Binance Alpha token arrival monitor · BSC.</b> No contract search needed. The server scans the public Alpha proxy every 2 minutes and keeps each detected token in its own history entry.</div>';
+      if (st.autoArrivalError) html += '<div class="err">Monitor status unavailable: ' + esc(st.autoArrivalError) + '</div>';
+      if (!arrivals) html += '<div class="empty">Loading automatic monitor status…</div>';
+      else {
+        html += '<article class="card"><div class="chips"><span class="badge n">BACKGROUND SCAN</span><span class="badge">2-MINUTE INTERVAL</span></div>';
+        html += '<dl class="meta"><div><dt>Last scanned block</dt><dd>' + (arrivals.lastScannedBlock === null ? 'Starting…' : Number(arrivals.lastScannedBlock).toLocaleString()) + '</dd></div>';
+        html += '<div><dt>Last scan</dt><dd>' + (arrivals.lastScanAt ? fd(Date.parse(arrivals.lastScanAt)) : 'Waiting for first scan') + '</dd></div>';
+        html += '<div><dt>Detected token contracts</dt><dd>' + arrivals.tokens.length + '</dd></div></dl>';
+        if (arrivals.lastError) html += '<p class="note" style="color:#ff9b8f">Last scan error: ' + esc(arrivals.lastError) + '</p>';
+        html += '<p class="note">Proxy: <span class="mono">' + esc(arrivals.proxyAddress) + '</span>. Detection means a BEP-20 Transfer event entered this address; it is an early on-chain clue, not confirmation of an upcoming listing.</p></article>';
+        if (!arrivals.tokens.length) html += '<div class="empty">No incoming token transfers detected since monitoring started. New detections will be saved here automatically.</div>';
+        else html += '<div class="list">' + arrivals.tokens.map(function(t) {
+          var latest = t.events && t.events[0];
+          var card = '<article class="card"><div class="nm">' + esc(t.name || 'Unknown token') + (t.symbol ? ' <span class="sym">' + esc(t.symbol) + '</span>' : '') + '</div>';
+          card += '<div class="chips"><span class="badge n">DETECTED</span><span class="badge">BSC</span></div>';
+          card += '<p class="note mono">' + esc(t.contract) + '</p><dl class="meta"><div><dt>First detected block</dt><dd>' + Number(t.firstDetectedBlock || 0).toLocaleString() + '</dd></div><div><dt>Inbound transfers</dt><dd>' + Number(t.inboundCount || 0).toLocaleString() + '</dd></div><div><dt>First detected</dt><dd>' + fd(Date.parse(t.firstDetectedAt)) + '</dd></div></dl>';
+          if (latest) {
+            card += '<p class="note">Latest amount: <b>' + esc(latest.amount === null ? latest.rawAmount + ' raw units' : latest.amount) + '</b><br>From: <span class="mono">' + esc(latest.from) + '</span><br>To Alpha proxy: <span class="mono">' + esc(latest.to) + '</span><br>Block: ' + Number(latest.blockNumber).toLocaleString() + '</p>';
+            if (latest.txHash) card += '<p class="note"><a class="lk" href="https://bscscan.com/tx/' + esc(latest.txHash) + '" target="_blank" rel="noopener noreferrer">View transaction on BscScan</a></p>';
+          }
+          return card + '</article>';
+        }).join('') + '</div>';
+      }
     } else if (st.tab === "token-history") {
       html = '<div class="warn"><b>Token → Binance Alpha proxy history · BSC only.</b> Enter any BEP-20 contract to inspect direct transfers into or out of the public Alpha proxy. This is not a scan of every private Binance Wallet address.</div>';
       html += '<section class="card" style="margin:12px 0"><h3 style="margin:0 0 8px">Inspect any token</h3><p class="note">Default scans the latest 50,000 BSC blocks. To inspect an older period, enter its starting block; each request scans up to 50,000 blocks.</p>';
@@ -418,6 +444,16 @@
       .then(function () { clearTimeout(timeout); st.ownerExchangeLoading = false; draw(); });
   }
 
+  function loadAutoArrivals() {
+    if (st.autoArrivalLoading) return;
+    st.autoArrivalLoading = true; st.autoArrivalError = "";
+    fetch("/api/alpha-arrivals", { cache: "no-store", headers: { Accept: "application/json" } })
+      .then(function(r) { return r.json().then(function(j) { if (!r.ok || !j.ok) throw new Error(j.error || "Monitor unavailable"); return j; }); })
+      .then(function(j) { st.autoArrivalState = j; })
+      .catch(function(e) { st.autoArrivalError = e.message; })
+      .then(function() { st.autoArrivalLoading = false; draw(); });
+  }
+
   function scanTokenHistory() {
     st.tokenHistoryContract = $("token-history-contract") ? $("token-history-contract").value.trim() : st.tokenHistoryContract.trim();
     st.tokenHistoryFromBlock = $("token-history-from") ? $("token-history-from").value.trim() : st.tokenHistoryFromBlock.trim();
@@ -501,6 +537,7 @@
       if (st.tab === "wallet") loadWallet();
       if (st.tab === "alpha-flow") loadAlphaFlows();
       if (st.tab === "owner-exchange") loadOwnerExchangeFlows();
+      if (st.tab === "auto-arrival") loadAutoArrivals();
     } else if (c.dataset.act === "contract-review") reviewContract();
     else if (c.dataset.act === "early-refresh") loadEarly();
     else if (c.dataset.act === "alpha-flow-refresh") loadAlphaFlows();
@@ -533,13 +570,14 @@
   $("q").addEventListener("input", function (e) { st.term = e.target.value.trim(); st.limit = 60; draw(); });
 
   var initialTab = location.hash.slice(1);
-  if (initialTab === "new" || initialTab === "early" || initialTab === "wallet" || initialTab === "alpha-flow" || initialTab === "owner-exchange" || initialTab === "token-history") st.tab = initialTab;
+  if (initialTab === "new" || initialTab === "early" || initialTab === "wallet" || initialTab === "alpha-flow" || initialTab === "owner-exchange" || initialTab === "token-history" || initialTab === "auto-arrival") st.tab = initialTab;
   draw();
   load();
   if (st.tab === "early") loadEarly();
   if (st.tab === "wallet") loadWallet();
   if (st.tab === "alpha-flow") loadAlphaFlows();
   if (st.tab === "owner-exchange") loadOwnerExchangeFlows();
+  if (st.tab === "auto-arrival") loadAutoArrivals();
   setInterval(function () {
     if (!document.hidden) {
       load();
@@ -547,6 +585,8 @@
       if (st.tab === "wallet") loadWallet();
       if (st.tab === "alpha-flow") loadAlphaFlows();
       if (st.tab === "owner-exchange") loadOwnerExchangeFlows();
+      if (st.tab === "auto-arrival") loadAutoArrivals();
     }
   }, REFRESH_MS);
+  setInterval(function () { if (!document.hidden && st.tab === "auto-arrival") loadAutoArrivals(); }, 30000);
 })();
