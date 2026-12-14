@@ -162,8 +162,7 @@
         html += '<p class="note">Exchange labels are a small, manually maintained sample of BscScan-tagged BSC wallets (Binance, KuCoin, Bitget). Many exchange deposit wallets are unique per user or not in this list. Owner() may identify a contract admin rather than the project founder; renounced, custom, or proxy ownership can prevent detection. No transfer in this scan does not mean no exchange activity.</p>';
         html += '<details class="note"><summary>Known exchange wallet labels used (' + st.ownerExchangeWallets.length + ')</summary>' +
           st.ownerExchangeWallets.map(function (w) { return '<div>' + esc(w.exchange) + ' · ' + esc(w.label) + ' · <span class="mono">' + esc(w.address) + '</span></div>'; }).join('') + '</details>';
-      }
-    if (st.tab === "alpha-flow") {
+      } else if (st.tab === "alpha-flow") {
       html = '<div class="warn"><b>Binance Alpha proxy flow monitor · BSC only.</b> This tracks proxy-emitted deposit events for tokens moved into Binance Alpha. It is not a new listing announcement or proof of a future listing.</div>';
       html += '<p class="note">Proxy: <span class="mono">' + esc(st.alphaFlowProxy || "0x73d8bd54f7cf5fab43fe4ef40a62d390644946db") + '</span> · BSC blocks ' +
         Number(st.alphaFlowFrom).toLocaleString() + '–' + Number(st.alphaFlowTo).toLocaleString() +
@@ -447,9 +446,11 @@
       if (st.tab === "early") loadEarly();
       if (st.tab === "wallet") loadWallet();
       if (st.tab === "alpha-flow") loadAlphaFlows();
+      if (st.tab === "owner-exchange") loadOwnerExchangeFlows();
     } else if (c.dataset.act === "contract-review") reviewContract();
     else if (c.dataset.act === "early-refresh") loadEarly();
-    else if (c.dataset.act === "alpha-flow-refresh") loadAlphaFlows();\n    else if (c.dataset.act === "owner-exchange-refresh") loadOwnerExchangeFlows();
+    else if (c.dataset.act === "alpha-flow-refresh") loadAlphaFlows();
+    else if (c.dataset.act === "owner-exchange-refresh") loadOwnerExchangeFlows();\n    else if (c.dataset.act === "owner-exchange-refresh") loadOwnerExchangeFlows();
     else if (c.dataset.act === "more") { st.limit += 60; draw(); }
     else if (c.dataset.act === "refresh" || c.id === "rf") load();
     else if (c.dataset.id) openT(c.dataset.id);
@@ -483,12 +484,14 @@
   if (st.tab === "early") loadEarly();
   if (st.tab === "wallet") loadWallet();
   if (st.tab === "alpha-flow") loadAlphaFlows();
+  if (st.tab === "owner-exchange") loadOwnerExchangeFlows();
   setInterval(function () {
     if (!document.hidden) {
       load();
       if (st.tab === "early") loadEarly();
       if (st.tab === "wallet") loadWallet();
       if (st.tab === "alpha-flow") loadAlphaFlows();
+      if (st.tab === "owner-exchange") loadOwnerExchangeFlows();
     }
   }, REFRESH_MS);
 })();
