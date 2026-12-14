@@ -8,6 +8,7 @@ const candidateAddress = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const quoteCandidate = "0xcccccccccccccccccccccccccccccccccccccccc";
 const boostedCandidate = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const lowLiquidityCandidate = "0xffffffffffffffffffffffffffffffffffffffff";
+const geckoCandidate = "0x9999999999999999999999999999999999999999";
 const wbnbAddress = "0xdddddddddddddddddddddddddddddddddddddddd";
 const dataDir = path.join("/tmp", "raiyan-radar-test-" + process.pid);
 process.env.RADAR_DATA_DIR = dataDir;
@@ -36,6 +37,20 @@ global.fetch = async url => {
   if (url.includes("/token-boosts/latest/v1")) {
     return json([{ chainId: "bsc", tokenAddress: boostedCandidate, description: "Boosted candidate", url: "https://dexscreener.com/bsc/boosted" }]);
   }
+  if (url.includes("/networks/bsc/new_pools")) return json({
+    data: [
+      { id: "bsc_0x1111111111111111111111111111111111111111", attributes: { address: "0x1111111111111111111111111111111111111111" }, relationships: { base_token: { data: { id: "bsc_" + geckoCandidate } } } },
+      { id: "bsc_0x2222222222222222222222222222222222222222", attributes: { address: "0x2222222222222222222222222222222222222222" }, relationships: { base_token: { data: { id: "bsc_" + candidateAddress } } } }
+    ],
+    included: [
+      { id: "bsc_" + geckoCandidate, type: "token", attributes: { address: geckoCandidate, name: "Gecko Candidate", symbol: "GECKO" } },
+      { id: "bsc_" + candidateAddress, type: "token", attributes: { address: candidateAddress, name: "Duplicate Candidate", symbol: "DUP" } }
+    ]
+  });
+  if (url.includes("/networks/bsc/trending_pools")) return json({
+    data: [{ id: "bsc_0x3333333333333333333333333333333333333333", attributes: { address: "0x3333333333333333333333333333333333333333" }, relationships: { base_token: { data: { id: "bsc_" + geckoCandidate } } } }],
+    included: [{ id: "bsc_" + geckoCandidate, type: "token", attributes: { address: geckoCandidate, name: "Gecko Candidate", symbol: "GECKO" } }]
+  });
   if (url.includes("/token-boosts/top/v1") || url.includes("/community-takeovers/latest/v1")) return json([]);
   if (url.includes("/tokens/v1/bsc/")) {
     const recent = Date.now() - 60 * 60 * 1000;
@@ -63,6 +78,12 @@ global.fetch = async url => {
         quoteToken: { address: wbnbAddress }, priceUsd: "0.05",
         liquidity: { usd: 5307 }, volume: { h24: 116867 }, txns: { h24: { buys: 1200, sells: 1288 } },
         pairCreatedAt: recent, dexId: "pancakeswap", url: "https://dexscreener.com/bsc/low-liquidity"
+      },
+      {
+        chainId: "bsc", baseToken: { address: geckoCandidate, name: "Gecko Candidate", symbol: "GECKO" },
+        quoteToken: { address: wbnbAddress }, priceUsd: "0.03",
+        liquidity: { usd: 13000 }, volume: { h24: 9000 }, txns: { h24: { buys: 30, sells: 25 } },
+        pairCreatedAt: recent, dexId: "pancakeswap", url: "https://dexscreener.com/bsc/gecko-pair"
       },
       {
         chainId: "bsc", baseToken: { address: wbnbAddress, name: "Wrapped BNB", symbol: "WBNB" },
@@ -98,23 +119,27 @@ function request(pathname) {
   assert.equal(response.status, 200, response.body);
   const result = JSON.parse(response.body);
   assert.equal(result.ok, true);
-  assert.equal(result.count, 2);
-  assert.equal(result.scanned, 4);
+  assert.equal(result.count, 3);
+  assert.equal(result.scanned, 5);
   assert.equal(result.watchlist.length, 1);
   assert.equal(result.watchlist[0].contract, lowLiquidityCandidate);
   assert.equal(result.watchlist[0].liquidityUsd, 5307);
   assert.equal(result.watchlist[0].volume24h, 116867);
   assert.equal(result.diagnostics.market.watchlistSignals, 1);
   assert.ok(result.sources.includes("latest boosts"));
-  assert.equal(result.diagnostics.totalProfiles, 5);
-  assert.equal(result.diagnostics.bscProfiles, 5);
-  assert.equal(result.diagnostics.validBscContracts, 5);
+  assert.ok(result.sources.includes("GeckoTerminal new pools"));
+  assert.ok(result.sources.includes("GeckoTerminal trending pools"));
+  assert.equal(result.diagnostics.totalProfiles, 8);
+  assert.equal(result.diagnostics.bscProfiles, 8);
+  assert.equal(result.diagnostics.validBscContracts, 8);
   assert.equal(result.diagnostics.excludedAlphaContracts, 1);
-  assert.equal(result.diagnostics.uniqueCandidates, 4);
-  assert.deepEqual(result.diagnostics.feeds.map(x => x.status), ["ok", "ok", "ok", "ok"]);
-  assert.equal(result.diagnostics.market.pairsReturned, 5);
-  assert.equal(result.diagnostics.market.matchedBasePairs, 4);
-  assert.equal(result.diagnostics.market.passedMarketFilters, 2);
+  assert.equal(result.diagnostics.uniqueCandidates, 5);
+  assert.deepEqual(result.diagnostics.feeds.map(x => x.status), ["ok", "ok", "ok", "ok", "ok", "ok"]);
+  assert.equal(result.diagnostics.feeds[4].count, 2);
+  assert.equal(result.diagnostics.feeds[5].count, 1);
+  assert.equal(result.diagnostics.market.pairsReturned, 6);
+  assert.equal(result.diagnostics.market.matchedBasePairs, 5);
+  assert.equal(result.diagnostics.market.passedMarketFilters, 3);
   assert.equal(result.diagnostics.market.rejectedContracts, 2);
   assert.equal(result.diagnostics.market.rejectionCounts.liquidityBelowMinimum, 1);
   assert.equal(result.diagnostics.market.rejectionCounts.noMatchingBasePair, 1);
@@ -126,6 +151,8 @@ function request(pathname) {
   assert.ok(!result.candidates.some(x => x.contract === alphaAddress));
   assert.ok(!result.candidates.some(x => x.contract === quoteCandidate));
   assert.ok(result.candidates.some(x => x.contract === boostedCandidate));
+  assert.ok(result.candidates.some(x => x.contract === geckoCandidate));
+  assert.equal(result.candidates.find(x => x.contract === geckoCandidate).name, "Gecko Candidate");
   console.log("Early Detection integration checks passed: multi-feed discovery, Alpha exclusion, quote-side rejection, thresholds, and pair selection.");
   fs.rmSync(dataDir, { recursive: true, force: true });
   process.exit(0);
