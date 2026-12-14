@@ -13,9 +13,9 @@ const mockFetch = async (url, options) => {
     assert.equal(body.params[0].address, contract);
     assert.equal(body.params[0].topics[0], TRANSFER_TOPIC);
     return new Response(JSON.stringify({ jsonrpc:"2.0", id:1, result:[
-      { topics:[TRANSFER_TOPIC, pad("0x" + "3".repeat(40)), walletA] },
-      { topics:[TRANSFER_TOPIC, pad("0x" + "4".repeat(40)), walletB] },
-      { topics:[TRANSFER_TOPIC, pad("0x" + "5".repeat(40)), walletA] },
+      { topics:[TRANSFER_TOPIC, pad("0x" + "3".repeat(40)), walletA], data:"0x3e8" },
+      { topics:[TRANSFER_TOPIC, pad("0x" + "4".repeat(40)), walletB], data:"0x1" },
+      { topics:[TRANSFER_TOPIC, pad("0x" + "5".repeat(40)), walletA], data:"0x1" },
       { topics:[TRANSFER_TOPIC, pad("0x" + "6".repeat(40)), pad("0x0000000000000000000000000000000000000000")] }
     ] }));
   }
@@ -38,6 +38,11 @@ const mockFetch = async (url, options) => {
   assert.equal(result.scanned, 1);
   assert.equal(result.results[0].transferEvents, 4);
   assert.equal(result.results[0].uniqueRecipients, 2);
+  assert.equal(result.results[0].repeatRecipients, 1);
+  assert.equal(result.results[0].topRecipientSharePct, 50);
+  assert.equal(result.results[0].largeTransferEvents, 1);
+  assert.equal(result.results[0].activityScore, 40);
+  assert.equal(result.results[0].activityLevel, "medium");
   assert.equal(result.results[0].contractChecks.bytecodePresent, true);
   assert.equal(result.results[0].contractChecks.ownerStatus, "zero-address owner response");
   assert.equal(result.results[0].contractChecks.decimals, 18);
