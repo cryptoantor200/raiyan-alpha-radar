@@ -37,10 +37,11 @@ function createAlphaArrivalMonitor(options) {
   // can still be discovered without adding a contract-address filter.
   const configuredRpc = opts.rpcUrl || process.env.BSC_LOGS_RPC_URL;
   const rpcUrls = Array.from(new Set([
-    configuredRpc,
+    configuredRpc
+  ].concat(Array.isArray(opts.rpcFallbackUrls) ? opts.rpcFallbackUrls : [], [
     DEFAULT_RPC,
     "https://bsc-dataseed.binance.org"
-  ].concat(Array.isArray(opts.rpcFallbackUrls) ? opts.rpcFallbackUrls : []).filter(Boolean)));
+  ]).filter(Boolean)));
   let activeRpcIndex = 0;
   const stateFile = opts.stateFile || path.join(process.env.RADAR_DATA_DIR || path.join(__dirname, "data"), "alpha-arrivals.json");
   const intervalMs = Math.max(30000, Number(opts.intervalMs) || 120000);
