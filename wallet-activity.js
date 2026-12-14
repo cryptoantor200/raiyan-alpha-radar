@@ -12,7 +12,7 @@ async function scanWalletActivity(candidates, options) {
   const rpcUrl = opts.rpcUrl || process.env.BSC_LOGS_RPC_URL || DEFAULT_RPC;
   const fetchFn = opts.fetch || fetch;
   const windowBlocks = Math.max(100, Math.min(Number(opts.windowBlocks) || 2500, 10000));
-  const maxTokens = Math.max(1, Math.min(Number(opts.maxTokens) || 10, 20));
+  const maxTokens = Math.max(1, Math.min(Number(opts.maxTokens) || 20, 20));
   const timeoutMs = Number(opts.timeoutMs) || 10000;
   const selected = (Array.isArray(candidates) ? candidates : []).slice(0, maxTokens);
 
@@ -90,6 +90,10 @@ async function scanWalletActivity(candidates, options) {
           symbol: String(candidate.symbol || ""),
           contract: candidate.contract,
           volume24h: Number(candidate.volume24h || 0),
+          liquidityUsd: Number(candidate.liquidityUsd || 0),
+          txns24h: Number(candidate.txns24h || 0),
+          ageHours: candidate.ageHours === undefined ? null : candidate.ageHours,
+          radarStatus: candidate.radarStatus || "qualified",
           transferEvents: logs.length,
           uniqueRecipients: recipients.size,
           scanFromBlock: fromBlock,
