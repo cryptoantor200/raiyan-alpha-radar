@@ -61,37 +61,7 @@
         (r.discoverySources.length ? esc(r.discoverySources.join(", ")) : "Not found in current discovery feeds") + '</p>';
       if (r.bestPair) {
         var p = r.bestPair;
-        html += '<dl class="meta"><div><dt>Liquidity</dt><dd>$' + Number(p.liquidityUsd).toLocaleString() + '</dd></div>' +
-          '<div><dt>24h volume</dt><dd>$' + Number(p.volume24h).toLocaleString() + '</dd></div>' +
-          '<div><dt>24h transactions</dt><dd>' + Number(p.txns24h).toLocaleString() + '</dd></div>' +
-          '<div><dt>Pair age</dt><dd>' + (p.ageHours === null ? "Unavailable" : esc(p.ageHours) + " hours") + '</dd></div>' +
-          '<div><dt>Matching BSC base pairs</dt><dd>' + Number(r.pairCount) + '</dd></div><div><dt>DEX</dt><dd>' + esc(p.dex) + '</dd></div></dl>';
-        if (p.pairUrl) html += '<p class="note" style="margin-top:10px"><a class="lk" href="' + esc(p.pairUrl) +
-          '" target="_blank" rel="noopener noreferrer">View best DEX pair</a></p>';
-      } else html += '<p class="note" style="margin-top:10px">No matching BSC pair was found with this token as the base token.</p>';
-      html += '<p class="note" style="margin-top:10px"><b>Review:</b> ' + esc(r.reasons.join("; ")) + '<br>Checked ' + fd(Date.parse(r.checkedAt)) + '</p>';
-      html += '<p class="note">Discovery feed checks: ' + r.discoveryFeeds.map(function (f) {
-        return esc(f.name) + ": " + (f.status === "error" ? "ERROR" : (f.found ? "FOUND" : "not found"));
-      }).join(" · ") + '</p></div>';
-    }
-    return html + '</section>';
-  }
-
-  function reviewContract() {
-    st.contractInput = $("manual-contract") ? $("manual-contract").value.trim() : st.contractInput.trim();
-    st.contractReviewError = ""; st.contractReview = null;
-    if (!/^0x[a-f0-9]{40}$/i.test(st.contractInput)) { st.contractReviewError = "Enter a valid BSC contract address."; draw(); return; }
-    st.contractReviewLoading = true; draw();
-    fetch("/api/contract-review?address=" + encodeURIComponent(st.contractInput), { cache: "no-store", headers: { Accept: "application/json" } })
-      .then(function (response) { return response.json().then(function (data) {
-        if (!response.ok || !data.ok) throw new Error(data.error || "Contract review failed"); return data;
-      }); })
-      .then(function (data) { st.contractReview = data; })
-      .catch(function (error) { st.contractReviewError = error.message; })
-      .then(function () { st.contractReviewLoading = false; draw(); });
-  }
-
-  function card(t, i) {
+        html += '<dl class="meta"><div><dt>Liquidity</dt><dd>
     return '<div class="card c" tabindex="0" role="button" data-id="' + esc(t.id) +
       '" style="--d:' + Math.min(i, 12) * 40 + 'ms"><div class="row">' + av(t) +
       '<div class="grow"><div class="nm" style="font-size:17px">' + esc(t.name) + '</div><span class="sym">' + esc(t.symbol) + '</span></div></div>' +
@@ -101,6 +71,7 @@
       '<div class="ca"><span class="mono">' + esc(sh(t.contract)) + '</span><button class="btn g" data-copy="' +
       esc(t.contract) + '">Copy</button></div></div>';
   }
+
   function filtered() {
     var q = st.term.toLowerCase();
     return st.tokens.filter(function (t) {
@@ -614,47 +585,31 @@
   }, REFRESH_MS);
 })(); + Number(p.volume24h).toLocaleString() + '</dd></div>' +
           '<div><dt>24h transactions</dt><dd>' + Number(p.txns24h).toLocaleString() + '</dd></div>' +
-          '<div><dt>Pair age</dt><dd>' + (p.ageHours === null ? 'Unavailable' : esc(p.ageHours) + ' hours') + '</dd></div>' +
-          '<div><dt>Matching BSC base pairs</dt><dd>' + Number(r.pairCount) + '</dd></div>' +
-          '<div><dt>DEX</dt><dd>' + esc(p.dex) + '</dd></div></dl>';
+          '<div><dt>Pair age</dt><dd>' + (p.ageHours === null ? "Unavailable" : esc(p.ageHours) + " hours") + '</dd></div>' +
+          '<div><dt>Matching BSC base pairs</dt><dd>' + Number(r.pairCount) + '</dd></div><div><dt>DEX</dt><dd>' + esc(p.dex) + '</dd></div></dl>';
         if (p.pairUrl) html += '<p class="note" style="margin-top:10px"><a class="lk" href="' + esc(p.pairUrl) +
           '" target="_blank" rel="noopener noreferrer">View best DEX pair</a></p>';
       } else html += '<p class="note" style="margin-top:10px">No matching BSC pair was found with this token as the base token.</p>';
-      html += '<p class="note" style="margin-top:10px"><b>Review:</b> ' + esc(r.reasons.join('; ')) +
-        '<br>Checked ' + fd(Date.parse(r.checkedAt)) + '</p>';
+      html += '<p class="note" style="margin-top:10px"><b>Review:</b> ' + esc(r.reasons.join("; ")) + '<br>Checked ' + fd(Date.parse(r.checkedAt)) + '</p>';
       html += '<p class="note">Discovery feed checks: ' + r.discoveryFeeds.map(function (f) {
-        return esc(f.name) + ': ' + (f.status === 'error' ? 'ERROR' : (f.found ? 'FOUND' : 'not found'));
-      }).join(' · ') + '</p></div>';
+        return esc(f.name) + ": " + (f.status === "error" ? "ERROR" : (f.found ? "FOUND" : "not found"));
+      }).join(" · ") + '</p></div>';
     }
     return html + '</section>';
   }
 
   function reviewContract() {
     st.contractInput = $("manual-contract") ? $("manual-contract").value.trim() : st.contractInput.trim();
-    st.contractReviewError = "";
-    st.contractReview = null;
-    if (!/^0x[a-f0-9]{40}$/i.test(st.contractInput)) {
-      st.contractReviewError = "Enter a valid BSC contract address.";
-      draw();
-      return;
-    }
-    st.contractReviewLoading = true;
-    draw();
-    fetch("/api/contract-review?address=" + encodeURIComponent(st.contractInput), {
-      cache: "no-store", headers: { Accept: "application/json" }
-    }).then(function (response) {
-      return response.json().then(function (data) {
-        if (!response.ok || !data.ok) throw new Error(data.error || "Contract review failed");
-        return data;
-      });
-    }).then(function (data) {
-      st.contractReview = data;
-    }).catch(function (error) {
-      st.contractReviewError = error.message;
-    }).then(function () {
-      st.contractReviewLoading = false;
-      draw();
-    });
+    st.contractReviewError = ""; st.contractReview = null;
+    if (!/^0x[a-f0-9]{40}$/i.test(st.contractInput)) { st.contractReviewError = "Enter a valid BSC contract address."; draw(); return; }
+    st.contractReviewLoading = true; draw();
+    fetch("/api/contract-review?address=" + encodeURIComponent(st.contractInput), { cache: "no-store", headers: { Accept: "application/json" } })
+      .then(function (response) { return response.json().then(function (data) {
+        if (!response.ok || !data.ok) throw new Error(data.error || "Contract review failed"); return data;
+      }); })
+      .then(function (data) { st.contractReview = data; })
+      .catch(function (error) { st.contractReviewError = error.message; })
+      .then(function () { st.contractReviewLoading = false; draw(); });
   }
 
   function card(t, i) {
