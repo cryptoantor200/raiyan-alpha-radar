@@ -916,4 +916,4 @@
       if (st.tab === "wallet") loadWallet();
     }
   }, REFRESH_MS);
-})();
+})()
