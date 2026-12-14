@@ -4,7 +4,7 @@
   var st = {
     tokens: [], candidates: [], walletResults: [], tab: "alpha", term: "", limit: 60,
     loading: false, loaded: false, earlyLoading: false, earlyLoaded: false,
-    earlyErr: "", earlyStale: "", earlyUpdatedAt: null, earlyScanned: 0, earlySources: [], walletLoaded: false, walletLoading: false, walletErr: "", walletFrom: 0, walletTo: 0,
+    earlyErr: "", earlyStale: "", earlyUpdatedAt: null, earlyScanned: 0, earlySources: [], earlyDiagnostics: null, walletLoaded: false, walletLoading: false, walletErr: "", walletFrom: 0, walletTo: 0,
     err: "", stale: "", updatedAt: null, baselineAt: null, firstRun: false
   };
   var REFRESH_MS = 5 * 60 * 1000;
@@ -88,9 +88,18 @@
         html += '<div class="list"><div class="skel"></div><div class="skel"></div></div>';
       } else {
         if (st.earlyStale) html += '<div class="warn">Showing last successful candidate data. Latest refresh failed: ' + esc(st.earlyStale) + '</div>';
+        var dg = st.earlyDiagnostics;
         html += '<p class="note">Source: DEX Screener public API · ' + st.earlyScanned +
-          ' BSC contracts checked · Sources: ' + (st.earlySources.length ? st.earlySources.join(', ') : 'none returned BSC tokens') + ' · ' + (st.earlyUpdatedAt ? 'Updated ' + fd(Date.parse(st.earlyUpdatedAt)) : 'Not updated') +
+          ' unique BSC contracts checked · Active feeds: ' + (st.earlySources.length ? st.earlySources.join(', ') : 'none returned tokens') + ' · ' + (st.earlyUpdatedAt ? 'Updated ' + fd(Date.parse(st.earlyUpdatedAt)) : 'Not updated') +
           '. Filters: liquidity ≥ $10k, 24h volume ≥ $5k, ≥30 transactions, pair age ≤30 days.</p>';
+        if (dg) {
+          html += '<div class="note">Feed diagnostics: ' + dg.totalProfiles + ' total profiles · ' + dg.bscProfiles +
+            ' BSC profiles · ' + dg.validBscContracts + ' valid BSC contracts · ' + dg.excludedAlphaContracts +
+            ' already on Alpha · ' + dg.uniqueCandidates + ' unique candidates after exclusion.</div>';
+          html += '<div class="note">' + dg.feeds.map(function (f) {
+            return '<div>' + esc(f.name) + ': ' + (f.status === 'ok' ? 'OK (' + f.count + ')' : 'ERROR — ' + esc(f.error || 'unknown error')) + '</div>';
+          }).join('') + '</div>';
+        }
         var candidates = st.candidates.filter(function (t) {
           return !st.term || (t.name + t.symbol + t.contract).toLowerCase().indexOf(st.term.toLowerCase()) > -1;
         });
@@ -191,7 +200,7 @@
       })
       .then(function (j) {
         if (!Array.isArray(j.candidates)) throw new Error(j.error || "Candidate feed unavailable");
-        st.candidates = j.candidates; st.earlyScanned = j.scanned || 0; st.earlySources = Array.isArray(j.sources) ? j.sources : [];
+        st.candidates = j.candidates; st.earlyScanned = j.scanned || 0; st.earlySources = Array.isArray(j.sources) ? j.sources : []; st.earlyDiagnostics = j.diagnostics || null;
         st.earlyUpdatedAt = j.updatedAt || null; st.earlyStale = j.stale ? (j.error || "unknown error") : "";
         st.earlyLoaded = true;
       })
