@@ -77,6 +77,30 @@ async function fetchJson(url, timeoutMs) {
   } finally { clearTimeout(timer); }
 }
 
+// Convert GeckoTerminal BSC pool discovery into the same address-based candidate shape.
+function geckoPoolProfiles(payload) {
+  if (!payload || !Array.isArray(payload.data)) throw new Error("Unexpected GeckoTerminal response");
+  const included = new Map((Array.isArray(payload.included) ? payload.included : [])
+    .filter(item => item && item.type === "token" && item.attributes && item.attributes.address)
+    .map(item => [String(item.id), item.attributes]));
+  return payload.data.map(pool => {
+    const rel = pool && pool.relationships && pool.relationships.base_token && pool.relationships.base_token.data;
+    const token = rel && included.get(String(rel.id));
+    const address = token && token.address ? String(token.address) :
+      rel && rel.id ? String(rel.id).replace(/^bsc_/i, "") : "";
+    if (!/^0x[a-f0-9]{40}$/i.test(address)) return null;
+    const attrs = pool.attributes || {};
+    const poolAddress = String(attrs.address || String(pool.id || "").replace(/^bsc_/i, ""));
+    return {
+      chainId: "bsc", tokenAddress: address,
+      description: String(token && token.name || "GeckoTerminal BSC token") +
+        (token && token.symbol ? " (" + token.symbol + ")" : ""),
+      url: /^0x[a-f0-9]{40}$/i.test(poolAddress)
+        ? "https://www.geckoterminal.com/bsc/pools/" + poolAddress : null
+    };
+  }).filter(Boolean);
+}
+
 // DEX candidates are activity signals only, never predictions of a Binance listing.
 async function fetchEarly() {
   // Fail closed: never label a token as a pre-Alpha candidate if the current
@@ -84,21 +108,26 @@ async function fetchEarly() {
   const alphaPayload = await getAlpha();
   if (!alphaPayload || !Array.isArray(alphaPayload.tokens)) throw new Error("Binance Alpha list unavailable; candidate scan paused for safety");
   const alpha = new Set(alphaPayload.tokens.map(t => String(t.contract).toLowerCase()));
-  // Latest profiles alone can be sparse on BSC. Combine several official
-  // DEX Screener discovery feeds, then deduplicate contract addresses.
+  // Combine DEX Screener feeds with GeckoTerminal BSC pool discovery.
+  // Every source only discovers addresses; DEX Screener pair data still decides eligibility.
   const feeds = [
     [DEX_PROFILES, "profiles"],
     ["https://api.dexscreener.com/token-boosts/latest/v1", "latest boosts"],
     ["https://api.dexscreener.com/token-boosts/top/v1", "top boosts"],
-    ["https://api.dexscreener.com/community-takeovers/latest/v1", "community takeovers"]
+    ["https://api.dexscreener.com/community-takeovers/latest/v1", "community takeovers"],
+    ["https://api.geckoterminal.com/api/v2/networks/bsc/new_pools?include=base_token&page=1", "GeckoTerminal new pools", geckoPoolProfiles],
+    ["https://api.geckoterminal.com/api/v2/networks/bsc/trending_pools?include=base_token&page=1&duration=24h", "GeckoTerminal trending pools", geckoPoolProfiles]
   ];
-  const feedResults = await Promise.all(feeds.map(async ([url, label]) => {
+  const feedResults = await Promise.all(feeds.map(async ([url, label, parser]) => {
     try {
-      const data = await fetchJson(url, 10000);
+      const payload = await fetchJson(url, 10000);
+      const data = parser ? parser(payload) : payload;
       if (!Array.isArray(data)) throw new Error("Unexpected response");
-      return { label, ok: true, count: data.length, data };
+      const count = Array.isArray(payload) ? payload.length :
+        payload && Array.isArray(payload.data) ? payload.data.length : data.length;
+      return { label, ok: true, count, data };
     } catch (error) {
-      console.warn("DEX Screener " + label + " feed unavailable:", error.message);
+      console.warn("Discovery " + label + " feed unavailable:", error.message);
       return { label, ok: false, count: 0, error: error.message, data: [] };
     }
   }));
