@@ -56,13 +56,18 @@ async function scanWalletActivity(candidates, options) {
           topics: [TRANSFER_TOPIC]
         }]);
         if (!Array.isArray(logs)) throw new Error("BSC RPC returned invalid transfer logs");
-        const recipients = new Set();
+        const recipientCounts = new Map();
+        const transferAmounts = [];
         for (const log of logs) {
           const topics = log && log.topics;
           if (!Array.isArray(topics) || topics.length < 3 || typeof topics[2] !== "string") continue;
           const to = "0x" + topics[2].slice(-40).toLowerCase();
-          if (!/^0x[a-f0-9]{40}$/.test(to) || to === ZERO || to === BURN) continue;
-          recipients.add(to);
+          if (/^0x[a-f0-9]{40}$/.test(to) && to !== ZERO && to !== BURN) {
+            recipientCounts.set(to, (recipientCounts.get(to) || 0) + 1);
+          }
+          if (typeof log.data === "string" && /^0x[0-9a-f]+$/i.test(log.data)) {
+            try { transferAmounts.push(BigInt(log.data)); } catch (e) {}
+          }
         }
         // Read-only contract checks. These are indicators, not a security audit.
         const contractCall = async data => {
@@ -85,6 +90,27 @@ async function scanWalletActivity(candidates, options) {
         const implementation = typeof implementationRaw === "string" && /^0x[0-9a-f]{64}$/i.test(implementationRaw)
           ? "0x" + implementationRaw.slice(-40).toLowerCase() : null;
         const proxyDetected = !!implementation && implementation !== ZERO;
+        const uniqueRecipients = recipientCounts.size;
+        const repeatRecipients = Array.from(recipientCounts.values()).filter(count => count > 1).length;
+        const topRecipientEvents = Math.max(0, ...Array.from(recipientCounts.values()));
+        const topRecipientSharePct = logs.length ? Math.round(topRecipientEvents / logs.length * 1000) / 10 : 0;
+        const supplyBig = supply ? BigInt(supply) : null;
+        const largeTransferThreshold = supplyBig && supplyBig > 0n ? supplyBig / 1000n : null;
+        const largeTransferEvents = largeTransferThreshold === null ? null :
+          transferAmounts.filter(amount => amount >= largeTransferThreshold && amount > 0n).length;
+        // Transparent heuristic: activity breadth, repeat recipients and large transfers.
+        // It is not a wallet identity, holder-growth or investment signal.
+        let activityScore = 0;
+        if (uniqueRecipients >= 1) activityScore += 10;
+        if (uniqueRecipients >= 5) activityScore += 15;
+        if (uniqueRecipients >= 20) activityScore += 15;
+        if (logs.length >= 10) activityScore += 10;
+        if (logs.length >= 50) activityScore += 10;
+        if (repeatRecipients >= 1) activityScore += 15;
+        if (repeatRecipients >= 5) activityScore += 10;
+        if (largeTransferEvents !== null && largeTransferEvents >= 1) activityScore += 15;
+        if (largeTransferEvents !== null && largeTransferEvents >= 5) activityScore += 10;
+        const activityLevel = activityScore >= 65 ? "high" : activityScore >= 35 ? "medium" : "low";
         results.push({
           name: String(candidate.name || "Unknown token"),
           symbol: String(candidate.symbol || ""),
@@ -95,7 +121,12 @@ async function scanWalletActivity(candidates, options) {
           ageHours: candidate.ageHours === undefined ? null : candidate.ageHours,
           radarStatus: candidate.radarStatus || "qualified",
           transferEvents: logs.length,
-          uniqueRecipients: recipients.size,
+          uniqueRecipients,
+          repeatRecipients,
+          topRecipientSharePct,
+          largeTransferEvents,
+          activityScore,
+          activityLevel,
           scanFromBlock: fromBlock,
           scanToBlock: head,
           pairUrl: candidate.pairUrl || null,
