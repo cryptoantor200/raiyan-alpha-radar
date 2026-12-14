@@ -6,7 +6,9 @@ const { scanAlphaProxyFlows } = require("./alpha-flow");
 const { scanOwnerExchangeFlows } = require("./owner-exchange-flow");
 const { scanTokenProxyHistory } = require("./token-proxy-history");
 const { createAlphaArrivalMonitor } = require("./alpha-arrival-monitor");
-const alphaArrivalMonitor = createAlphaArrivalMonitor({ intervalMs: 120000 });
+const { createAlphaArrivalStream } = require("./alpha-arrival-stream");
+const alphaArrivalMonitor = createAlphaArrivalMonitor();
+const alphaArrivalStream = createAlphaArrivalStream({ monitor: alphaArrivalMonitor });
 const PORT = process.env.PORT || 3000;
 const SRC = "https://www.binance.com/bapi/defi/v1/public/wallet-direct/buw/wallet/cex/alpha/all/token/list";
 const TTL = 60 * 1000;
@@ -616,5 +618,5 @@ http.createServer(async (req, res) => {
   });
 }).listen(PORT, () => {
   console.log("Raiyan Alpha Radar on http://localhost:" + PORT);
-  alphaArrivalMonitor.start();
+  alphaArrivalStream.start();
 });
