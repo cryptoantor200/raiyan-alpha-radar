@@ -93,6 +93,12 @@ function request(pathname) {
   assert.equal(result.count, 2);
   assert.equal(result.scanned, 3);
   assert.ok(result.sources.includes("latest boosts"));
+  assert.equal(result.diagnostics.totalProfiles, 4);
+  assert.equal(result.diagnostics.bscProfiles, 4);
+  assert.equal(result.diagnostics.validBscContracts, 4);
+  assert.equal(result.diagnostics.excludedAlphaContracts, 1);
+  assert.equal(result.diagnostics.uniqueCandidates, 3);
+  assert.deepEqual(result.diagnostics.feeds.map(x => x.status), ["ok", "ok", "ok", "ok"]);
   assert.equal(result.candidates[0].contract, candidateAddress);
   assert.equal(result.candidates[0].priceUsd, "0.25");
   assert.equal(result.candidates[0].volume24h, 12000);

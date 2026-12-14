@@ -96,19 +96,31 @@ async function fetchEarly() {
     try {
       const data = await fetchJson(url, 10000);
       if (!Array.isArray(data)) throw new Error("Unexpected response");
-      return { label, data };
+      return { label, ok: true, count: data.length, data };
     } catch (error) {
       console.warn("DEX Screener " + label + " feed unavailable:", error.message);
-      return { label, data: [] };
+      return { label, ok: false, count: 0, error: error.message, data: [] };
     }
   }));
+  if (feedResults.every(feed => !feed.ok)) {
+    throw new Error("All DEX Screener discovery feeds failed: " +
+      feedResults.map(feed => feed.label + ": " + feed.error).join("; "));
+  }
   const discovered = feedResults.flatMap(feed => feed.data);
-  const candidates = discovered.filter(p => p && String(p.chainId).toLowerCase() === "bsc" &&
-    typeof p.tokenAddress === "string" && /^0x[a-f0-9]{40}$/i.test(p.tokenAddress) &&
-    !alpha.has(p.tokenAddress.toLowerCase()));
+  const bscProfiles = discovered.filter(p => p && String(p.chainId).toLowerCase() === "bsc");
+  const validBsc = bscProfiles.filter(p => typeof p.tokenAddress === "string" && /^0x[a-f0-9]{40}$/i.test(p.tokenAddress));
+  const candidates = validBsc.filter(p => !alpha.has(p.tokenAddress.toLowerCase()));
   const unique = Array.from(new Map(candidates.map(p => [p.tokenAddress.toLowerCase(), p])).values()).slice(0, 30);
-  const sources = feedResults.filter(feed => feed.data.length).map(feed => feed.label);
-  if (!unique.length) return { candidates: [], scanned: 0, sources };
+  const sources = feedResults.filter(feed => feed.ok && feed.count > 0).map(feed => feed.label);
+  const diagnostics = {
+    feeds: feedResults.map(feed => ({ name: feed.label, status: feed.ok ? "ok" : "error", count: feed.count, error: feed.error || null })),
+    totalProfiles: discovered.length,
+    bscProfiles: bscProfiles.length,
+    validBscContracts: validBsc.length,
+    excludedAlphaContracts: validBsc.length - candidates.length,
+    uniqueCandidates: unique.length
+  };
+  if (!unique.length) return { candidates: [], scanned: 0, sources, diagnostics };
 
   const addresses = unique.map(p => p.tokenAddress).join(",");
   const pairs = await fetchJson("https://api.dexscreener.com/tokens/v1/bsc/" + addresses, 12000);
@@ -151,7 +163,7 @@ async function fetchEarly() {
     else if (candidate.volume24h > found[previous].volume24h) found[previous] = candidate;
   }
   found.sort((a, b) => b.volume24h - a.volume24h);
-  return { candidates: found.slice(0, 30), scanned: unique.length, sources };
+  return { candidates: found.slice(0, 30), scanned: unique.length, sources, diagnostics };
 }
 
 function getEarly() {
@@ -159,7 +171,7 @@ function getEarly() {
   if (!earlyInflight) earlyInflight = (async () => {
     try {
       const data = await fetchEarly(), now = Date.now();
-      earlyCache = { at: now, payload: { ok: true, source: "DEX Screener public API", updatedAt: new Date(now).toISOString(), scanned: data.scanned, sources: data.sources || [], count: data.candidates.length, candidates: data.candidates } };
+      earlyCache = { at: now, payload: { ok: true, source: "DEX Screener public API", updatedAt: new Date(now).toISOString(), scanned: data.scanned, sources: data.sources || [], diagnostics: data.diagnostics || null, count: data.candidates.length, candidates: data.candidates } };
       return earlyCache.payload;
     } finally { earlyInflight = null; }
   })();
