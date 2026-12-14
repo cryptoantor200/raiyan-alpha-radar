@@ -251,6 +251,7 @@
     if (!document.hidden) {
       load();
       if (st.tab === "early") loadEarly();
+      if (st.tab === "wallet") loadWallet();
     }
   }, REFRESH_MS);
 })();
