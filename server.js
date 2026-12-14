@@ -412,7 +412,17 @@ function getWalletActivity() {
     try {
       const early = await getEarly();
       if (!early || !Array.isArray(early.candidates)) throw new Error("Early Detection candidates unavailable");
-      const data = await scanWalletActivity(early.candidates);
+      // Scan both qualified signals and the separate low-liquidity watchlist.
+      // Keep the scan bounded and prioritize higher-volume tokens.
+      const combined = early.candidates.map(item => ({ ...item, radarStatus: "qualified" }))
+        .concat((Array.isArray(early.watchlist) ? early.watchlist : [])
+          .map(item => ({ ...item, radarStatus: "watchlist" })));
+      const unique = Array.from(new Map(combined.map(item => [String(item.contract || "").toLowerCase(), item])).values())
+        .sort((a, b) => Number(b.volume24h || 0) - Number(a.volume24h || 0))
+        .slice(0, 20);
+      const data = await scanWalletActivity(unique, { maxTokens: 20 });
+      data.radarTokensAvailable = combined.length;
+      data.radarTokensScanned = unique.length;
       walletCache = { at: Date.now(), payload: data };
       return data;
     } finally { walletInflight = null; }
