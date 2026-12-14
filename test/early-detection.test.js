@@ -6,6 +6,7 @@ const path = require("node:path");
 const alphaAddress = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const candidateAddress = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const quoteCandidate = "0xcccccccccccccccccccccccccccccccccccccccc";
+const boostedCandidate = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const wbnbAddress = "0xdddddddddddddddddddddddddddddddddddddddd";
 const dataDir = path.join("/tmp", "raiyan-radar-test-" + process.pid);
 process.env.RADAR_DATA_DIR = dataDir;
@@ -30,6 +31,10 @@ global.fetch = async url => {
       { chainId: "bsc", tokenAddress: quoteCandidate, description: "Quote-side token" }
     ]);
   }
+  if (url.includes("/token-boosts/latest/v1")) {
+    return json([{ chainId: "bsc", tokenAddress: boostedCandidate, description: "Boosted candidate", url: "https://dexscreener.com/bsc/boosted" }]);
+  }
+  if (url.includes("/token-boosts/top/v1") || url.includes("/community-takeovers/latest/v1")) return json([]);
   if (url.includes("/tokens/v1/bsc/")) {
     const recent = Date.now() - 60 * 60 * 1000;
     return json([
@@ -44,6 +49,12 @@ global.fetch = async url => {
         quoteToken: { address: wbnbAddress }, priceUsd: "0.20",
         liquidity: { usd: 18000 }, volume: { h24: 8000 }, txns: { h24: { buys: 35, sells: 30 } },
         pairCreatedAt: recent, dexId: "pancakeswap", url: "https://dexscreener.com/bsc/pair2"
+      },
+      {
+        chainId: "bsc", baseToken: { address: boostedCandidate, name: "Boosted Candidate", symbol: "BOOST" },
+        quoteToken: { address: wbnbAddress }, priceUsd: "0.10",
+        liquidity: { usd: 15000 }, volume: { h24: 7000 }, txns: { h24: { buys: 20, sells: 15 } },
+        pairCreatedAt: recent, dexId: "pancakeswap", url: "https://dexscreener.com/bsc/boosted-pair"
       },
       {
         chainId: "bsc", baseToken: { address: wbnbAddress, name: "Wrapped BNB", symbol: "WBNB" },
@@ -79,15 +90,17 @@ function request(pathname) {
   assert.equal(response.status, 200, response.body);
   const result = JSON.parse(response.body);
   assert.equal(result.ok, true);
-  assert.equal(result.count, 1);
-  assert.equal(result.scanned, 2);
+  assert.equal(result.count, 2);
+  assert.equal(result.scanned, 3);
+  assert.ok(result.sources.includes("latest boosts"));
   assert.equal(result.candidates[0].contract, candidateAddress);
   assert.equal(result.candidates[0].priceUsd, "0.25");
   assert.equal(result.candidates[0].volume24h, 12000);
   assert.equal(result.candidates[0].dex, "pancakeswap");
   assert.ok(!result.candidates.some(x => x.contract === alphaAddress));
   assert.ok(!result.candidates.some(x => x.contract === quoteCandidate));
-  console.log("Early Detection integration checks passed: Alpha exclusion, quote-side rejection, thresholds, and highest-volume pair selection.");
+  assert.ok(result.candidates.some(x => x.contract === boostedCandidate));
+  console.log("Early Detection integration checks passed: multi-feed discovery, Alpha exclusion, quote-side rejection, thresholds, and pair selection.");
   fs.rmSync(dataDir, { recursive: true, force: true });
   process.exit(0);
 })().catch(error => {
