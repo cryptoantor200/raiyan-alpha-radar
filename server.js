@@ -84,13 +84,32 @@ async function fetchEarly() {
   const alphaPayload = await getAlpha();
   if (!alphaPayload || !Array.isArray(alphaPayload.tokens)) throw new Error("Binance Alpha list unavailable; candidate scan paused for safety");
   const alpha = new Set(alphaPayload.tokens.map(t => String(t.contract).toLowerCase()));
-  const profiles = await fetchJson(DEX_PROFILES, 10000);
-  if (!Array.isArray(profiles)) throw new Error("Unexpected DEX Screener profile response");
-  const candidates = profiles.filter(p => p && String(p.chainId).toLowerCase() === "bsc" &&
+  // Latest profiles alone can be sparse on BSC. Combine several official
+  // DEX Screener discovery feeds, then deduplicate contract addresses.
+  const feeds = [
+    [DEX_PROFILES, "profiles"],
+    ["https://api.dexscreener.com/token-boosts/latest/v1", "latest boosts"],
+    ["https://api.dexscreener.com/token-boosts/top/v1", "top boosts"],
+    ["https://api.dexscreener.com/community-takeovers/latest/v1", "community takeovers"]
+  ];
+  const feedResults = await Promise.all(feeds.map(async ([url, label]) => {
+    try {
+      const data = await fetchJson(url, 10000);
+      if (!Array.isArray(data)) throw new Error("Unexpected response");
+      return { label, data };
+    } catch (error) {
+      console.warn("DEX Screener " + label + " feed unavailable:", error.message);
+      return { label, data: [] };
+    }
+  }));
+  const discovered = feedResults.flatMap(feed => feed.data);
+  const candidates = discovered.filter(p => p && String(p.chainId).toLowerCase() === "bsc" &&
     typeof p.tokenAddress === "string" && /^0x[a-f0-9]{40}$/i.test(p.tokenAddress) &&
     !alpha.has(p.tokenAddress.toLowerCase()));
   const unique = Array.from(new Map(candidates.map(p => [p.tokenAddress.toLowerCase(), p])).values()).slice(0, 30);
-  if (!unique.length) return { candidates: [], scanned: 0 };
+  const sources = feedResults.filter(feed => feed.data.length).map(feed => feed.label);
+  if (!unique.length) return { candidates: [], scanned: 0, sources };
+
   const addresses = unique.map(p => p.tokenAddress).join(",");
   const pairs = await fetchJson("https://api.dexscreener.com/tokens/v1/bsc/" + addresses, 12000);
   if (!Array.isArray(pairs)) throw new Error("Unexpected DEX Screener market response");
