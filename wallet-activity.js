@@ -92,10 +92,11 @@ async function scanWalletActivity(candidates, options) {
         const proxyDetected = !!implementation && implementation !== ZERO;
         const uniqueRecipients = recipientCounts.size;
         const repeatRecipients = Array.from(recipientCounts.values()).filter(count => count > 1).length;
-        const topRecipientEvents = Math.max(0, ...Array.from(recipientCounts.values()));
+        let topRecipientEvents = 0;
+        for (const count of recipientCounts.values()) topRecipientEvents = Math.max(topRecipientEvents, count);
         const topRecipientSharePct = logs.length ? Math.round(topRecipientEvents / logs.length * 1000) / 10 : 0;
         const supplyBig = supply ? BigInt(supply) : null;
-        const largeTransferThreshold = supplyBig && supplyBig > 0n ? supplyBig / 1000n : null;
+        const largeTransferThreshold = supplyBig && supplyBig > 0n ? (supplyBig / 1000n || 1n) : null;
         const largeTransferEvents = largeTransferThreshold === null ? null :
           transferAmounts.filter(amount => amount >= largeTransferThreshold && amount > 0n).length;
         // Transparent heuristic: activity breadth, repeat recipients and large transfers.
