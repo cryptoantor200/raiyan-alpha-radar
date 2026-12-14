@@ -17,7 +17,7 @@ jobs:
           ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Check JavaScript syntax
         run: |
           node --check server.js
@@ -27,6 +27,8 @@ jobs:
           node --check owner-exchange-flow.js
           node --check token-proxy-history.js
           node --check alpha-arrival-monitor.js
+          node --check alpha-arrival-stream.js
+          node --check test/alpha-arrival-stream.test.js
           node --check test/alpha-arrival-monitor.test.js
           node --check test/early-detection.test.js
           node --check test/wallet-activity.test.js
@@ -43,6 +45,8 @@ jobs:
         run: node test/token-proxy-history.test.js
       - name: Test automatic Alpha token arrival monitor with mocked BSC RPC
         run: node test/alpha-arrival-monitor.test.js
+      - name: Test event-driven Alpha arrival WebSocket stream
+        run: node test/alpha-arrival-stream.test.js
       - name: Test Early Detection with mocked upstream APIs
         run: node test/early-detection.test.js
       - name: Check required files
@@ -51,6 +55,7 @@ jobs:
           test -f style.css
           test -f package.json
           test -f alpha-arrival-monitor.js
+          test -f alpha-arrival-stream.js
       - name: Smoke test local web server
         run: |
           PORT=4173 node server.js > /tmp/radar-server.log 2>&1 &
