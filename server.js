@@ -66,15 +66,60 @@ function normalize(raw, now) {
   return { tokens, baselineAt: seen.baselineAt, firstRun };
 }
 
-async function fetchJson(url, timeoutMs) {
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs || 10000);
-  try {
-    const r = await fetch(url, { signal: ctl.signal, headers: { Accept: "application/json", "User-Agent": "raiyan-alpha-radar/1.0" } });
-    if (!r.ok) throw new Error("Upstream HTTP " + r.status);
-    return await r.json();
-  } catch (e) {
-    throw new Error(e.name === "AbortError" ? "Data source timed out" : e.message);
-  } finally { clearTimeout(timer); }
+// Short-lived upstream cache + request coalescing. This prevents refreshes,
+// dashboard polling and manual reviews from multiplying provider requests.
+const UPSTREAM_TTL = 90 * 1000;
+const upstreamCache = new Map();
+const upstreamInflight = new Map();
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+function retryDelay(response, attempt) {
+  const header = response && response.headers && response.headers.get("retry-after");
+  const seconds = header ? Number(header) : NaN;
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(5000, seconds * 1000);
+  return Math.min(2500, 700 * Math.pow(2, attempt));
+}
+async function fetchJsonUncached(url, timeoutMs) {
+  let attempt = 0;
+  while (true) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs || 10000);
+    try {
+      const r = await fetch(url, { signal: ctl.signal, headers: { Accept: "application/json", "User-Agent": "raiyan-alpha-radar/1.0" } });
+      if (r.status === 429 && attempt < 1) {
+        const delay = retryDelay(r, attempt++);
+        clearTimeout(timer);
+        await wait(delay);
+        continue;
+      }
+      if (!r.ok) {
+        const error = new Error("Upstream HTTP " + r.status);
+        error.status = r.status;
+        const retryAfter = r.headers && r.headers.get("retry-after");
+        if (retryAfter) error.retryAfter = retryAfter;
+        throw error;
+      }
+      return await r.json();
+    } catch (e) {
+      if (e.name === "AbortError") throw new Error("Data source timed out");
+      throw e;
+    } finally { clearTimeout(timer); }
+  }
+}
+function fetchJson(url, timeoutMs) {
+  const cached = upstreamCache.get(url);
+  if (cached && Date.now() - cached.at < UPSTREAM_TTL) return Promise.resolve(cached.payload);
+  if (upstreamInflight.has(url)) return upstreamInflight.get(url);
+  const request = fetchJsonUncached(url, timeoutMs).then(payload => {
+    upstreamCache.set(url, { at: Date.now(), payload });
+    // Bound memory for arbitrary contract-review URLs.
+    if (upstreamCache.size > 250) {
+      const oldest = upstreamCache.keys().next().value;
+      upstreamCache.delete(oldest);
+    }
+    return payload;
+  }).finally(() => upstreamInflight.delete(url));
+  upstreamInflight.set(url, request);
+  return request;
 }
 
 // Convert GeckoTerminal BSC pool discovery into the same address-based candidate shape.
@@ -122,21 +167,24 @@ async function fetchEarly() {
   // Combine DEX Screener feeds with GeckoTerminal BSC pool discovery.
   // Every source only discovers addresses; DEX Screener pair data still decides eligibility.
   const feeds = discoveryFeeds();
-  const feedResults = await Promise.all(feeds.map(async ([url, label, parser]) => {
+  // Query providers sequentially: four DEX Screener endpoints in parallel
+  // can trigger shared-IP rate limits. Cached/in-flight requests are reused.
+  const feedResults = [];
+  for (const [url, label, parser] of feeds) {
     try {
       const payload = await fetchJson(url, 10000);
       const data = parser ? parser(payload) : payload;
       if (!Array.isArray(data)) throw new Error("Unexpected response");
       const count = Array.isArray(payload) ? payload.length :
         payload && Array.isArray(payload.data) ? payload.data.length : data.length;
-      return { label, ok: true, count, data };
+      feedResults.push({ label, ok: true, count, data });
     } catch (error) {
       console.warn("Discovery " + label + " feed unavailable:", error.message);
-      return { label, ok: false, count: 0, error: error.message, data: [] };
+      feedResults.push({ label, ok: false, count: 0, error: error.message, data: [] });
     }
-  }));
+  }
   if (feedResults.every(feed => !feed.ok)) {
-    throw new Error("All DEX Screener discovery feeds failed: " +
+    throw new Error("All discovery feeds failed: " +
       feedResults.map(feed => feed.label + ": " + feed.error).join("; "));
   }
   const discovered = feedResults.flatMap(feed => feed.data);
@@ -283,18 +331,19 @@ async function reviewBscContract(address) {
   }
   const lower = address.toLowerCase();
   const alphaListed = alphaPayload.tokens.some(token => String(token.contract).toLowerCase() === lower);
-  const feeds = await Promise.all(discoveryFeeds().map(async ([url, label, parser]) => {
+  const feeds = [];
+  for (const [url, label, parser] of discoveryFeeds()) {
     try {
       const payload = await fetchJson(url, 10000);
       const data = parser ? parser(payload) : payload;
       if (!Array.isArray(data)) throw new Error("Unexpected response");
       const found = data.some(item => item && String(item.chainId).toLowerCase() === "bsc" &&
         String(item.tokenAddress || "").toLowerCase() === lower);
-      return { name: label, status: "ok", found };
+      feeds.push({ name: label, status: "ok", found });
     } catch (error) {
-      return { name: label, status: "error", found: false, error: error.message };
+      feeds.push({ name: label, status: "error", found: false, error: error.message });
     }
-  }));
+  }
   const pairs = await fetchJson("https://api.dexscreener.com/tokens/v1/bsc/" + address, 12000);
   if (!Array.isArray(pairs)) throw new Error("Unexpected DEX Screener market response");
   const now = Date.now();
