@@ -2,11 +2,12 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var st = {
-    tokens: [], candidates: [], watchlist: [], walletResults: [], tab: "alpha", term: "", limit: 60,
+    tokens: [], candidates: [], watchlist: [], walletResults: [], alphaFlows: [], tab: "alpha", term: "", limit: 60,
     loading: false, loaded: false, earlyLoading: false, earlyLoaded: false,
     earlyErr: "", earlyStale: "", earlyUpdatedAt: null, earlyScanned: 0, earlySources: [], earlyDiagnostics: null, walletLoaded: false, walletLoading: false, walletErr: "", walletFrom: 0, walletTo: 0,
     err: "", stale: "", updatedAt: null, baselineAt: null, firstRun: false,
-    contractInput: "", contractReview: null, contractReviewLoading: false, contractReviewError: ""
+    contractInput: "", contractReview: null, contractReviewLoading: false, contractReviewError: "",
+    alphaFlowLoaded: false, alphaFlowLoading: false, alphaFlowError: "", alphaFlowFrom: 0, alphaFlowTo: 0, alphaFlowUpdatedAt: null, alphaFlowProxy: ""
   };
   var REFRESH_MS = 5 * 60 * 1000;
 
@@ -127,7 +128,42 @@
     });
 
     var html = "";
-    if (st.tab === "early") {
+    if (st.tab === "alpha-flow") {
+      html = '<div class="warn"><b>Binance Alpha proxy flow monitor · BSC only.</b> This tracks proxy-emitted deposit events for tokens moved into Binance Alpha. It is not a new listing announcement or proof of a future listing.</div>';
+      html += '<p class="note">Proxy: <span class="mono">' + esc(st.alphaFlowProxy || "0x73d8bd54f7cf5fab43fe4ef40a62d390644946db") + '</span> · BSC blocks ' +
+        Number(st.alphaFlowFrom).toLocaleString() + '–' + Number(st.alphaFlowTo).toLocaleString() +
+        (st.alphaFlowUpdatedAt ? ' · Updated ' + fd(Date.parse(st.alphaFlowUpdatedAt)) : '') + '</p>';
+      html += '<button class="btn" data-act="alpha-flow-refresh" ' + (st.alphaFlowLoading ? 'disabled' : '') + '>' +
+        (st.alphaFlowLoading ? 'Scanning…' : 'Refresh Alpha flows') + '</button>';
+      if (st.alphaFlowError && !st.alphaFlowLoaded) html += '<div class="err" style="margin-top:12px">' + esc(st.alphaFlowError) + '</div>';
+      else if (!st.alphaFlowLoaded) html += '<div class="list"><div class="skel"></div></div>';
+      else {
+        if (st.alphaFlowStale) html += '<div class="warn">' + esc(st.alphaFlowStale) + '</div>';
+        html += '<p class="note">Recent Alpha proxy deposit events: ' + st.alphaFlows.reduce(function (n, f) { return n + Number(f.depositCount || 0); }, 0) +
+          ' deposits · ' + st.alphaFlows.length + ' token contracts.</p>';
+        if (!st.alphaFlows.length) html += '<div class="empty">No Alpha proxy token transfers found in this recent block window.</div>';
+        else html += '<div class="list">' + st.alphaFlows.map(function (f) {
+          var status = !st.alphaFlowAlphaListAvailable ? '<span class="badge u">ALPHA LIST CHECK UNAVAILABLE</span>' :
+            (f.alphaListed ? '<span class="badge n">MATCHED IN ALPHA LIST</span>' : '<span class="badge u">NOT MATCHED IN CURRENT ALPHA FEED</span>');
+          var amount = function (v, raw) { return v === null || v === undefined ? esc(raw) + ' raw units' : esc(v); };
+          var events = (f.events || []).slice(0, 6).map(function (ev) {
+            return '<div class="note">WALLET → ALPHA PROXY · block ' + Number(ev.blockNumber).toLocaleString() +
+              ' · wallet <span class="mono">' + esc(sh(ev.wallet)) + '</span>' +
+              (ev.txHash ? ' · <a class="lk" href="https://bscscan.com/tx/' + esc(ev.txHash) + '" target="_blank" rel="noopener noreferrer">BscScan tx</a>' : '') + '</div>';
+          }).join('');
+          return '<article class="card"><div class="nm">' + esc(f.name || f.symbol || 'Unknown token') +
+            (f.symbol ? ' <span class="sym">' + esc(f.symbol) + '</span>' : '') + '</div><div class="chips">' + status +
+            '<span class="badge">BSC</span></div><div class="ca"><span class="mono">' + esc(f.contract) +
+            '</span><button class="btn g" data-copy="' + esc(f.contract) + '">Copy</button></div>' +
+            '<dl class="meta"><div><dt>Alpha proxy deposit events</dt><dd>' + Number(f.depositCount).toLocaleString() +
+            '</dd></div><div><dt>Unique wallets</dt><dd>' + Number(f.uniqueWallets).toLocaleString() +
+            '</dd></div><div><dt>Total token amount</dt><dd>' + amount(f.depositAmount, f.depositRaw) +
+            '</dd></div><div><dt>Block range</dt><dd>' + Number(f.firstBlock).toLocaleString() + '–' + Number(f.lastBlock).toLocaleString() +
+            '</dd></div></dl>' + events + '</article>';
+        }).join('') + '</div>';
+        html += '<p class="note">Binance’s public FAQ says Alpha accounts have no standalone deposit address and supported assets move through Binance Wallet before Alpha. This proxy label and event signature are based on public explorer/third-party on-chain evidence, not an official Binance address registry. A token absent from the current Alpha API match may reflect chain/list mapping limits.</p>';
+      }
+    } else if (st.tab === "early") {
       html = '<div class="warn"><b>Unverified BSC activity signals.</b> These are DEX Screener profile-listed tokens with recent market activity, not Binance Alpha predictions or confirmed listings. Verify contracts and risks independently.</div>';
       html += manualReviewHtml();
       if (st.earlyErr && !st.earlyLoaded) {
@@ -273,6 +309,27 @@
       .then(function () { clearTimeout(timeout); st.walletLoading = false; draw(); });
   }
 
+  function loadAlphaFlows() {
+    if (st.alphaFlowLoading) return;
+    st.alphaFlowLoading = true; st.alphaFlowError = ""; draw();
+    var ctl = new AbortController(), timeout = setTimeout(function () { ctl.abort(); }, 25000);
+    fetch("/api/alpha-flows", { signal: ctl.signal, cache: "no-store", headers: { Accept: "application/json" } })
+      .then(function (r) {
+        return r.json().catch(function () { return { ok: false, error: "Unreadable response (HTTP " + r.status + ")" }; });
+      })
+      .then(function (j) {
+        if (!j.ok || !Array.isArray(j.flows)) throw new Error(j.error || "Alpha proxy flow scan unavailable");
+        st.alphaFlows = j.flows; st.alphaFlowFrom = j.fromBlock || 0; st.alphaFlowTo = j.toBlock || 0;
+        st.alphaFlowUpdatedAt = j.updatedAt || null; st.alphaFlowProxy = j.proxyAddress || "";
+        st.alphaFlowAlphaListAvailable = !!j.alphaListAvailable; st.alphaFlowLoaded = true;
+        st.alphaFlowStale = j.stale ? (j.error || "latest scan failed") : "";
+      })
+      .catch(function (e) {
+        st.alphaFlowError = e.name === "AbortError" ? "Alpha proxy flow scan timed out." : e.message;
+      })
+      .then(function () { clearTimeout(timeout); st.alphaFlowLoading = false; draw(); });
+  }
+
   function loadEarly() {
     if (st.earlyLoading) return;
     st.earlyLoading = true; st.earlyErr = ""; draw();
@@ -337,8 +394,10 @@
       history.replaceState(null, "", "#" + st.tab); draw();
       if (st.tab === "early") loadEarly();
       if (st.tab === "wallet") loadWallet();
+      if (st.tab === "alpha-flow") loadAlphaFlows();
     } else if (c.dataset.act === "contract-review") reviewContract();
     else if (c.dataset.act === "early-refresh") loadEarly();
+    else if (c.dataset.act === "alpha-flow-refresh") loadAlphaFlows();
     else if (c.dataset.act === "more") { st.limit += 60; draw(); }
     else if (c.dataset.act === "refresh" || c.id === "rf") load();
     else if (c.dataset.id) openT(c.dataset.id);
@@ -366,16 +425,18 @@
   $("q").addEventListener("input", function (e) { st.term = e.target.value.trim(); st.limit = 60; draw(); });
 
   var initialTab = location.hash.slice(1);
-  if (initialTab === "new" || initialTab === "early" || initialTab === "wallet") st.tab = initialTab;
+  if (initialTab === "new" || initialTab === "early" || initialTab === "wallet" || initialTab === "alpha-flow") st.tab = initialTab;
   draw();
   load();
   if (st.tab === "early") loadEarly();
   if (st.tab === "wallet") loadWallet();
+  if (st.tab === "alpha-flow") loadAlphaFlows();
   setInterval(function () {
     if (!document.hidden) {
       load();
       if (st.tab === "early") loadEarly();
       if (st.tab === "wallet") loadWallet();
+      if (st.tab === "alpha-flow") loadAlphaFlows();
     }
   }, REFRESH_MS);
 })();

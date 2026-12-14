@@ -2,6 +2,7 @@
 // Run with: node server.js   (Node 18+, no dependencies, no API key needed)
 const http = require("http"), fs = require("fs"), path = require("path");
 const { scanWalletActivity } = require("./wallet-activity");
+const { scanAlphaProxyFlows } = require("./alpha-flow");
 const PORT = process.env.PORT || 3000;
 const SRC = "https://www.binance.com/bapi/defi/v1/public/wallet-direct/buw/wallet/cex/alpha/all/token/list";
 const TTL = 60 * 1000;
@@ -11,7 +12,7 @@ const WEEK = 7 * 24 * 3600 * 1000;
 const DATA_DIR = process.env.RADAR_DATA_DIR || path.join(__dirname, "data");
 const SEEN = path.join(DATA_DIR, "seen.json");
 const DEX_PROFILES = "https://api.dexscreener.com/token-profiles/latest/v1";
-let cache = null, inflight = null, earlyCache = null, earlyInflight = null, walletCache = null, walletInflight = null, seenState = null;
+let cache = null, inflight = null, earlyCache = null, earlyInflight = null, walletCache = null, walletInflight = null, alphaFlowCache = null, alphaFlowInflight = null, seenState = null;
 
 const loadSeen = () => {
   if (seenState) return seenState;
@@ -430,6 +431,40 @@ function getWalletActivity() {
   return walletInflight;
 }
 
+function getAlphaFlows() {
+  if (alphaFlowCache && Date.now() - alphaFlowCache.at < 60 * 1000) return Promise.resolve(alphaFlowCache.payload);
+  if (!alphaFlowInflight) alphaFlowInflight = (async () => {
+    try {
+      const data = await scanAlphaProxyFlows({ windowBlocks: 1200 });
+      let alphaListAvailable = false;
+      try {
+        const alpha = await getAlpha();
+        if (alpha && Array.isArray(alpha.tokens)) {
+          alphaListAvailable = true;
+          const bscTokens = new Map(alpha.tokens
+            .filter(token => /bsc|bnb smart chain/i.test(String(token.network || "")) || String(token.chainId) === "56")
+            .map(token => [String(token.contract || "").toLowerCase(), token]));
+          data.flows = data.flows.map(flow => {
+            const match = bscTokens.get(flow.contract.toLowerCase());
+            return {
+              ...flow,
+              name: match ? match.name : null,
+              alphaListed: !!match,
+              alphaId: match ? match.id : null
+            };
+          });
+        }
+      } catch (error) {
+        console.warn("Alpha list matching unavailable for proxy flows:", error.message);
+      }
+      data.alphaListAvailable = alphaListAvailable;
+      alphaFlowCache = { at: Date.now(), payload: data };
+      return data;
+    } finally { alphaFlowInflight = null; }
+  })();
+  return alphaFlowInflight;
+}
+
 function getAlpha() {
   if (cache && Date.now() - cache.at < TTL) return Promise.resolve(cache.payload);
   if (!inflight) inflight = (async () => {
@@ -473,6 +508,15 @@ http.createServer(async (req, res) => {
     try { const payload = await getWalletActivity(); res.writeHead(200, h); res.end(JSON.stringify(payload)); }
     catch (e) {
       if (walletCache) { res.writeHead(200, h); res.end(JSON.stringify({ ...walletCache.payload, stale: true, error: e.message })); }
+      else { res.writeHead(503, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
+    }
+    return;
+  }
+  if (url === "/api/alpha-flows") {
+    const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
+    try { const payload = await getAlphaFlows(); res.writeHead(200, h); res.end(JSON.stringify(payload)); }
+    catch (e) {
+      if (alphaFlowCache) { res.writeHead(200, h); res.end(JSON.stringify({ ...alphaFlowCache.payload, stale: true, error: e.message })); }
       else { res.writeHead(503, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
     }
     return;
