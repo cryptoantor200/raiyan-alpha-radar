@@ -1,0 +1,33 @@
+const assert = require("node:assert/strict");
+const { scanWalletActivity, TRANSFER_TOPIC } = require("../wallet-activity");
+const contract = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const walletA = "0x" + "1".repeat(64);
+const walletB = "0x" + "2".repeat(64);
+const pad = address => "0x" + address.slice(2).padStart(64, "0");
+const calls = [];
+const mockFetch = async (url, options) => {
+  const body = JSON.parse(options.body);
+  calls.push(body.method);
+  if (body.method === "eth_blockNumber") return new Response(JSON.stringify({ jsonrpc:"2.0", id:1, result:"0x1000" }));
+  if (body.method === "eth_getLogs") {
+    assert.equal(body.params[0].address, contract);
+    assert.equal(body.params[0].topics[0], TRANSFER_TOPIC);
+    return new Response(JSON.stringify({ jsonrpc:"2.0", id:1, result:[
+      { topics:[TRANSFER_TOPIC, pad("0x" + "3".repeat(40)), walletA] },
+      { topics:[TRANSFER_TOPIC, pad("0x" + "4".repeat(40)), walletB] },
+      { topics:[TRANSFER_TOPIC, pad("0x" + "5".repeat(40)), walletA] },
+      { topics:[TRANSFER_TOPIC, pad("0x" + "6".repeat(40)), pad("0x0000000000000000000000000000000000000000")] }
+    ] }));
+  }
+  throw new Error("Unexpected method " + body.method);
+};
+(async () => {
+  const result = await scanWalletActivity([{ name:"Test", symbol:"TST", contract, volume24h:12345 }], { fetch:mockFetch, windowBlocks:500 });
+  assert.equal(result.ok, true);
+  assert.equal(result.scanned, 1);
+  assert.equal(result.results[0].transferEvents, 4);
+  assert.equal(result.results[0].uniqueRecipients, 2);
+  assert.equal(result.scanWindowBlocks, 500);
+  assert.deepEqual(calls, ["eth_blockNumber", "eth_getLogs"]);
+  console.log("Wallet Activity tests passed: block range, ERC-20 Transfer topic, unique recipients, zero-address exclusion.");
+})().catch(error => { console.error(error); process.exit(1); });

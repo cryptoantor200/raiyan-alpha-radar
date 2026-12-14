@@ -2,9 +2,9 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var st = {
-    tokens: [], candidates: [], tab: "alpha", term: "", limit: 60,
+    tokens: [], candidates: [], walletResults: [], tab: "alpha", term: "", limit: 60,
     loading: false, loaded: false, earlyLoading: false, earlyLoaded: false,
-    earlyErr: "", earlyStale: "", earlyUpdatedAt: null, earlyScanned: 0,
+    earlyErr: "", earlyStale: "", earlyUpdatedAt: null, earlyScanned: 0, walletLoaded: false, walletLoading: false, walletErr: "", walletFrom: 0, walletTo: 0,
     err: "", stale: "", updatedAt: null, baselineAt: null, firstRun: false
   };
   var REFRESH_MS = 5 * 60 * 1000;
@@ -97,6 +97,26 @@
         html += candidates.length ? '<div class="list">' + candidates.map(earlyCard).join("") + '</div>' :
           '<div class="empty">No BSC candidates currently pass these filters.</div>';
       }
+
+    } else if (st.tab === "wallet") {
+      html = '<div class="warn">Public BSC token transfer logs only. This does not reveal Binance Wallet views or identify users. Unique recipients are counted within the recent scanned block window.</div>';
+      if (st.walletErr && !st.walletLoaded) html += '<div class="err">' + esc(st.walletErr) + '</div>';
+      else if (!st.walletLoaded) html += '<div class="list"><div class="skel"></div></div>';
+      else {
+        html += '<p class="note">Scanned BSC blocks ' + st.walletFrom + '–' + st.walletTo + '.</p>';
+        if (st.walletResults.length) {
+          html += '<div class="list">' + st.walletResults.map(function(t) {
+            var cardHtml = '<article class="card"><div class="nm">' + esc(t.name) + ' <span class="sym">' + esc(t.symbol) + '</span></div>';
+            cardHtml += '<div class="chips"><span class="net">BSC</span><span class="badge u">ON-CHAIN SIGNAL</span></div>';
+            cardHtml += '<dl class="meta"><div><dt>Transfer events</dt><dd>' + Number(t.transferEvents).toLocaleString() + '</dd></div>';
+            cardHtml += '<div><dt>Unique recipients</dt><dd>' + Number(t.uniqueRecipients).toLocaleString() + '</dd></div>';
+            cardHtml += '<div><dt>24h DEX volume</dt><dd>$' + Number(t.volume24h).toLocaleString() + '</dd></div></dl>';
+            cardHtml += '<div class="ca"><span class="mono">' + esc(sh(t.contract)) + '</span><button class="btn g" data-copy="' + esc(t.contract) + '">Copy</button></div>';
+            if (t.pairUrl) cardHtml += '<p class="note"><a class="lk" href="' + esc(t.pairUrl) + '" target="_blank" rel="noopener noreferrer">View DEX pair</a></p>';
+            return cardHtml + '</article>';
+          }).join("") + '</div>';
+        } else html += '<div class="empty">No transfer activity found in the scanned window.</div>';
+      }
     } else if (!st.loaded) {
       html = st.err ? '<div class="err"><b>Could not load Alpha tokens.</b><br>' + esc(st.err) +
         '<br><button class="btn" style="margin-top:10px" data-act="refresh">Try again</button></div>' :
@@ -140,6 +160,25 @@
           e instanceof TypeError ? "Cannot reach /api/alpha. Start the included server.js; opening index.html as a file will not work." : e.message;
       })
       .then(function () { clearTimeout(timeout); st.loading = false; draw(); });
+  }
+
+  function loadWallet() {
+    if (st.walletLoading) return;
+    st.walletLoading = true; st.walletErr = ""; draw();
+    var ctl = new AbortController(), timeout = setTimeout(function () { ctl.abort(); }, 20000);
+    fetch("/api/wallet-activity", { signal: ctl.signal, cache: "no-store", headers: { Accept: "application/json" } })
+      .then(function (r) {
+        return r.json().catch(function () { return { ok: false, error: "Unreadable response (HTTP " + r.status + ")" }; });
+      })
+      .then(function (j) {
+        if (!j.ok || !Array.isArray(j.results)) throw new Error(j.error || "Wallet activity unavailable");
+        st.walletResults = j.results; st.walletFrom = j.fromBlock || 0; st.walletTo = j.toBlock || 0;
+        st.walletLoaded = true;
+      })
+      .catch(function (e) {
+        st.walletErr = e.name === "AbortError" ? "Transfer scan timed out." : e.message;
+      })
+      .then(function () { clearTimeout(timeout); st.walletLoading = false; draw(); });
   }
 
   function loadEarly() {
@@ -205,6 +244,7 @@
       st.tab = c.dataset.t; st.limit = 60;
       history.replaceState(null, "", "#" + st.tab); draw();
       if (st.tab === "early") loadEarly();
+      if (st.tab === "wallet") loadWallet();
     } else if (c.dataset.act === "early-refresh") loadEarly();
     else if (c.dataset.act === "more") { st.limit += 60; draw(); }
     else if (c.dataset.act === "refresh" || c.id === "rf") load();
@@ -221,14 +261,16 @@
   $("q").addEventListener("input", function (e) { st.term = e.target.value.trim(); st.limit = 60; draw(); });
 
   var initialTab = location.hash.slice(1);
-  if (initialTab === "new" || initialTab === "early") st.tab = initialTab;
+  if (initialTab === "new" || initialTab === "early" || initialTab === "wallet") st.tab = initialTab;
   draw();
   load();
   if (st.tab === "early") loadEarly();
+  if (st.tab === "wallet") loadWallet();
   setInterval(function () {
     if (!document.hidden) {
       load();
       if (st.tab === "early") loadEarly();
+      if (st.tab === "wallet") loadWallet();
     }
   }, REFRESH_MS);
 })();
