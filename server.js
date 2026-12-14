@@ -4,6 +4,7 @@ const http = require("http"), fs = require("fs"), path = require("path");
 const { scanWalletActivity } = require("./wallet-activity");
 const { scanAlphaProxyFlows } = require("./alpha-flow");
 const { scanOwnerExchangeFlows } = require("./owner-exchange-flow");
+const { scanTokenProxyHistory } = require("./token-proxy-history");
 const PORT = process.env.PORT || 3000;
 const SRC = "https://www.binance.com/bapi/defi/v1/public/wallet-direct/buw/wallet/cex/alpha/all/token/list";
 const TTL = 60 * 1000;
@@ -556,6 +557,28 @@ http.createServer(async (req, res) => {
     catch (e) {
       if (ownerFlowCache) { res.writeHead(200, h); res.end(JSON.stringify({ ...ownerFlowCache.payload, stale: true, error: e.message })); }
       else { res.writeHead(503, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
+    }
+    return;
+  }
+  if (url === "/api/token-proxy-history") {
+    const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
+    const params = new URL(req.url, "http://localhost").searchParams;
+    const contract = params.get("contract") || "";
+    const fromBlockRaw = params.get("fromBlock");
+    const fromBlock = fromBlockRaw === null || fromBlockRaw === "" ? undefined : Number(fromBlockRaw);
+    if (!/^0x[a-f0-9]{40}$/i.test(contract)) {
+      res.writeHead(400, h); res.end(JSON.stringify({ ok: false, error: "Enter a valid BSC token contract address" }));
+      return;
+    }
+    if (fromBlock !== undefined && (!Number.isSafeInteger(fromBlock) || fromBlock < 0)) {
+      res.writeHead(400, h); res.end(JSON.stringify({ ok: false, error: "From block must be a non-negative whole number" }));
+      return;
+    }
+    try {
+      const payload = await scanTokenProxyHistory(contract, { fromBlock, maxBlocks: 50000 });
+      res.writeHead(200, h); res.end(JSON.stringify(payload));
+    } catch (e) {
+      res.writeHead(502, h); res.end(JSON.stringify({ ok: false, error: e.message }));
     }
     return;
   }
