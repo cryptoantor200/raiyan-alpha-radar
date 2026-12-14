@@ -40,8 +40,8 @@ function units(raw, decimals) {
 async function scanOwnerExchangeFlows(tokens, options) {
   const opts=options||{}, fetchFn=opts.fetch||fetch;
   const rpcUrl=opts.rpcUrl||process.env.BSC_LOGS_RPC_URL||DEFAULT_RPC;
-  const windowBlocks=Math.max(100,Math.min(Number(opts.windowBlocks)||1200,2000));
-  const maxTokens=Math.max(1,Math.min(Number(opts.maxTokens)||15,20));
+  const windowBlocks=Math.max(100,Math.min(Number(opts.windowBlocks)||10000,20000));
+  const maxTokens=Math.max(1,Math.min(Number(opts.maxTokens)||30,40));
   const timeoutMs=Number(opts.timeoutMs)||12000;
   async function rpc(method,params) {
     const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),timeoutMs);
@@ -75,12 +75,19 @@ async function scanOwnerExchangeFlows(tokens, options) {
           results.push({contract,name:token.name||null,symbol:token.symbol||null,owner,status:"renounced-or-zero-owner",events:[]});
           continue;
         }
-        const [logs,symbolRaw,decimalsRaw]=await Promise.all([
+        const [ownerLogs,exchangeLogs,symbolRaw,decimalsRaw]=await Promise.all([
           rpc("eth_getLogs",[{address:contract,fromBlock:"0x"+fromBlock.toString(16),toBlock:"0x"+head.toString(16),topics:[TRANSFER_TOPIC,padTopic(owner)]}]),
+          rpc("eth_getLogs",[{address:contract,fromBlock:"0x"+fromBlock.toString(16),toBlock:"0x"+head.toString(16),topics:[TRANSFER_TOPIC,null,EXCHANGE_WALLETS.map(w=>padTopic(w.address))]}]).catch(()=>[]),
           rpc("eth_call",[{to:contract,data:"0x95d89b41"},"latest"]).catch(()=>null),
           rpc("eth_call",[{to:contract,data:"0x313ce567"},"latest"]).catch(()=>null)
         ]);
-        if(!Array.isArray(logs)) throw new Error("Invalid Transfer log response");
+        const logMap=new Map();
+        for(const log of [...(Array.isArray(ownerLogs)?ownerLogs:[]),...(Array.isArray(exchangeLogs)?exchangeLogs:[])]) {
+          const key=String(log.transactionHash||"")+":"+String(log.logIndex||"");
+          logMap.set(key,log);
+        }
+        const logs=Array.from(logMap.values());
+        if(!Array.isArray(ownerLogs)||!Array.isArray(exchangeLogs)) throw new Error("Invalid Transfer log response");
         const symbol=decodeString(symbolRaw);
         const decimals=typeof decimalsRaw==="string"&&/^0x[0-9a-f]+$/i.test(decimalsRaw)?Number.parseInt(decimalsRaw,16):null;
         const validDecimals=Number.isInteger(decimals)&&decimals>=0&&decimals<=36?decimals:null;
@@ -89,7 +96,7 @@ async function scanOwnerExchangeFlows(tokens, options) {
           if(!log||!Array.isArray(log.topics)||log.topics.length<3||!/^0x[0-9a-f]{64}$/i.test(String(log.data||""))) continue;
           const from="0x"+log.topics[1].slice(-40).toLowerCase();
           const to="0x"+log.topics[2].slice(-40).toLowerCase();
-          if(from!==owner||to===ZERO) continue;
+          if((from!==owner && !EXCHANGE_MAP.has(to))||to===ZERO) continue;
           let raw; try { raw=BigInt(log.data); } catch(e) { continue; }
           if(raw<=0n) continue;
           const exchange=EXCHANGE_MAP.get(to)||null;
@@ -98,7 +105,8 @@ async function scanOwnerExchangeFlows(tokens, options) {
             amount:validDecimals===null?null:units(raw,validDecimals),
             exchange:exchange?exchange.exchange:null,
             exchangeLabel:exchange?exchange.label:null,
-            destinationType:exchange?"known-exchange-wallet":"unlabelled-wallet",
+            destinationType:exchange?"known-exchange-wallet":"owner-outgoing-unlabelled",
+            signalType:exchange?(from===owner?"OWNER_TO_EXCHANGE":"TOKEN_TO_EXCHANGE"):"OWNER_OUTGOING",
             blockNumber:Number.parseInt(log.blockNumber||"0x0",16)||0,
             txHash:typeof log.transactionHash==="string"?log.transactionHash:null
           });
@@ -118,7 +126,7 @@ async function scanOwnerExchangeFlows(tokens, options) {
   await Promise.all(Array.from({length:Math.min(2,selected.length)},worker));
   const events=results.flatMap(item=>item.events||[]).sort((a,b)=>b.blockNumber-a.blockNumber);
   return {
-    ok:true,network:"BSC",source:"BEP-20 Transfer logs from token owner() to known public exchange-labelled wallets",
+    ok:true,network:"BSC",source:"BEP-20 Transfer logs: owner outgoing transfers plus transfers into known public exchange-labelled wallets",
     updatedAt:new Date().toISOString(),fromBlock,toBlock:head,scanWindowBlocks:windowBlocks,
     tokensAvailable:(tokens||[]).length,tokensScanned:selected.length,
     exchangeWallets:EXCHANGE_WALLETS,results,events
