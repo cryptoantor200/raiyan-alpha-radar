@@ -17,8 +17,8 @@ const mockFetch=async(_url,options)=>{
   assert.equal(req.params[0].address,token);
   assert.equal(req.params[0].topics[0],TRANSFER_TOPIC);
   return new Response(JSON.stringify({result:[
-   {topics:[TRANSFER_TOPIC,topic(owner),topic(exchange)],data:"0x"+BigInt(1250000000).toString(16),blockNumber:"0x2fff",transactionHash:"0x"+"1".repeat(64)},
-   {topics:[TRANSFER_TOPIC,topic(owner),topic("0x"+"c".repeat(40))],data:"0x"+BigInt(250000000).toString(16),blockNumber:"0x2ffe",transactionHash:"0x"+"2".repeat(64)}
+   {topics:[TRANSFER_TOPIC,topic(owner),topic(exchange)],data:"0x"+BigInt(1250000000).toString(16).padStart(64,"0"),blockNumber:"0x2fff",transactionHash:"0x"+"1".repeat(64)},
+   {topics:[TRANSFER_TOPIC,topic(owner),topic("0x"+"c".repeat(40))],data:"0x"+BigInt(250000000).toString(16).padStart(64,"0"),blockNumber:"0x2ffe",transactionHash:"0x"+"2".repeat(64)}
   ]}));
  }
  throw new Error("Unexpected RPC method "+req.method);
