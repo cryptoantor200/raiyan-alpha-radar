@@ -127,3 +127,38 @@ test("auto monitor fails over when configured RPC rejects address-less Transfer 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("auto monitor splits log ranges when RPC returns -32005 limit exceeded", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-arrival-limit-"));
+  const stateFile = path.join(dir, "state.json");
+  const ranges = [];
+  const fetchMock = async (_url, init) => {
+    const req = JSON.parse(init.body);
+    if (req.method === "eth_blockNumber") return { ok: true, json: async () => ({ result: "0x70" }) };
+    if (req.method === "eth_getLogs") {
+      const from = Number.parseInt(req.params[0].fromBlock, 16);
+      const to = Number.parseInt(req.params[0].toBlock, 16);
+      ranges.push([from, to]);
+      if (to - from + 1 > 50) return { ok: true, json: async () => ({
+        error: { code: -32005, message: "limit exceeded" }
+      }) };
+      return { ok: true, json: async () => ({ result: from <= 100 && to >= 100 ? [log] : [] }) };
+    }
+    if (req.method === "eth_call") return { ok: true, json: async () => ({
+      result: req.params[0].data === "0x313ce567" ? "0x12" : null
+    }) };
+    throw new Error("Unexpected method " + req.method);
+  };
+  try {
+    const monitor = createAlphaArrivalMonitor({ fetch: fetchMock, stateFile, chunkBlocks: 200 });
+    const result = await monitor.poll();
+    assert.equal(result.lastError, null);
+    assert.equal(result.lastScannedBlock, 112);
+    assert.equal(result.tokens.length, 1);
+    assert.ok(ranges.some(([from, to]) => to - from + 1 > 50));
+    assert.ok(ranges.some(([from, to]) => to - from + 1 <= 50));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
