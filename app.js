@@ -145,7 +145,8 @@
   function loadEarly() {
     if (st.earlyLoading) return;
     st.earlyLoading = true; st.earlyErr = ""; draw();
-    fetch("/api/early", { cache: "no-store", headers: { Accept: "application/json" } })
+    var ctl = new AbortController(), timeout = setTimeout(function () { ctl.abort(); }, 15000);
+    fetch("/api/early", { signal: ctl.signal, cache: "no-store", headers: { Accept: "application/json" } })
       .then(function (r) {
         return r.json().catch(function () { return { error: "Unreadable response (HTTP " + r.status + ")" }; });
       })
@@ -155,8 +156,10 @@
         st.earlyUpdatedAt = j.updatedAt || null; st.earlyStale = j.stale ? (j.error || "unknown error") : "";
         st.earlyLoaded = true;
       })
-      .catch(function (e) { st.earlyErr = e.message; })
-      .then(function () { st.earlyLoading = false; draw(); });
+      .catch(function (e) {
+        st.earlyErr = e.name === "AbortError" ? "The candidate request timed out." : e.message;
+      })
+      .then(function () { clearTimeout(timeout); st.earlyLoading = false; draw(); });
   }
 
   function toast(message) {
