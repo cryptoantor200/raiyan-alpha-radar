@@ -140,17 +140,21 @@
       else {
         if (st.ownerExchangeStale) html += '<div class="warn">' + esc(st.ownerExchangeStale) + '</div>';
         var exchangeEvents = st.ownerExchangeEvents || [];
-        html += '<p class="note">' + st.ownerExchangeResults.length + ' token contracts scanned · ' +
+        var alphaScanned = st.ownerExchangeResults.filter(function (r) { return r.alphaListed; }).length;
+        var ownerUnavailable = st.ownerExchangeResults.filter(function (r) { return r.status === "owner-unavailable" || r.status === "renounced-or-zero-owner"; }).length;
+        var scanErrors = st.ownerExchangeResults.filter(function (r) { return r.status === "scan-error"; }).length;
+        html += '<p class="note">' + st.ownerExchangeResults.length + ' token contracts scanned · ' + alphaScanned + ' already-listed Alpha BSC tokens · ' +
           exchangeEvents.filter(function (e) { return !!e.exchange; }).length + ' transfers to known exchange wallets · ' +
-          exchangeEvents.length + ' owner outgoing transfers total.</p>';
-        if (!exchangeEvents.length) html += '<div class="empty">No owner outgoing token transfers found in the recent scan window. Owner() may be unavailable for some tokens.</div>';
+          exchangeEvents.length + ' owner outgoing transfers total · ' + ownerUnavailable + ' owner unavailable/renounced · ' + scanErrors + ' scan errors.</p>';
+        if (!exchangeEvents.length) html += '<div class="empty">No owner outgoing transfers were found in this scan window. This scan now includes existing BSC Alpha tokens as well as new candidates. Owner() is not always the deployer, and the scan only covers a limited recent block window.</div>';
         else html += '<div class="list">' + exchangeEvents.map(function (e) {
           var parent = st.ownerExchangeResults.find(function (r) { return r.contract.toLowerCase() === e.contract.toLowerCase(); }) || {};
           var destination = e.exchange ? '<span class="badge n">' + esc(e.exchange) + ' · ' + esc(e.exchangeLabel) + '</span>' :
             '<span class="badge u">DESTINATION NOT LABELLED</span>';
+          var origin = parent.alphaListed ? '<span class="badge n">ALREADY ON BINANCE ALPHA</span>' : '<span class="badge u">' + esc(parent.radarSource || 'Early Detection') + '</span>';
           return '<article class="card"><div class="nm">' + esc(parent.radarName || parent.name || parent.symbol || 'Unknown token') +
             (parent.symbol ? ' <span class="sym">' + esc(parent.symbol) + '</span>' : '') + '</div><div class="chips">' +
-            destination + '<span class="badge">BSC</span></div><div class="ca"><span class="mono">' + esc(e.contract) +
+            origin + destination + '<span class="badge">BSC</span></div><div class="ca"><span class="mono">' + esc(e.contract) +
             '</span><button class="btn g" data-copy="' + esc(e.contract) + '">Copy</button></div>' +
             '<dl class="meta"><div><dt>Amount</dt><dd>' + (e.amount === null ? esc(e.rawAmount) + ' raw units' : esc(e.amount)) +
             '</dd></div><div><dt>From token owner()</dt><dd class="mono">' + esc(sh(e.from)) + '</dd></div>' +
