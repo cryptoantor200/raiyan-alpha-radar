@@ -98,9 +98,12 @@ async function fetchEarly() {
     if (!pair || String(pair.chainId).toLowerCase() !== "bsc") continue;
     const base = pair.baseToken || {}, quote = pair.quoteToken || {};
     const baseAddr = String(base.address || "").toLowerCase(), quoteAddr = String(quote.address || "").toLowerCase();
-    const addr = byAddress.has(baseAddr) ? baseAddr : byAddress.has(quoteAddr) ? quoteAddr : "";
+    // DEX Screener's priceUsd is the BASE token price. Only accept a
+    // candidate when it is the base token; otherwise the displayed price
+    // would belong to the unrelated base asset.
+    const addr = byAddress.has(baseAddr) ? baseAddr : "";
     if (!addr || alpha.has(addr)) continue;
-    const profile = byAddress.get(addr), token = addr === baseAddr ? base : quote;
+    const profile = byAddress.get(addr), token = base;
     const liquidity = Number(pair.liquidity && pair.liquidity.usd || 0);
     const volume = Number(pair.volume && pair.volume.h24 || 0);
     const tx = pair.txns && pair.txns.h24 || {};
@@ -108,7 +111,7 @@ async function fetchEarly() {
     const created = Number(pair.pairCreatedAt || 0);
     const ageHours = created ? (now - created) / 3600000 : null;
     if (liquidity < 10000 || volume < 5000 || txns < 30 || ageHours === null || ageHours < 0 || ageHours > 30 * 24) continue;
-    found.push({
+    const candidate = {
       name: String(token.name || profile.description || "Unknown token"),
       symbol: String(token.symbol || ""),
       contract: profile.tokenAddress,
@@ -121,7 +124,10 @@ async function fetchEarly() {
       dex: String(pair.dexId || "BSC DEX"),
       pairUrl: typeof pair.url === "string" && pair.url.startsWith("https://") ? pair.url : null,
       profileUrl: typeof profile.url === "string" && profile.url.startsWith("https://") ? profile.url : null
-    });
+    };
+    const previous = found.findIndex(x => x.contract.toLowerCase() === addr);
+    if (previous === -1) found.push(candidate);
+    else if (candidate.volume24h > found[previous].volume24h) found[previous] = candidate;
   }
   found.sort((a, b) => b.volume24h - a.volume24h);
   return { candidates: found.slice(0, 30), scanned: unique.length };
