@@ -101,6 +101,17 @@ function geckoPoolProfiles(payload) {
   }).filter(Boolean);
 }
 
+function discoveryFeeds() {
+  return [
+    [DEX_PROFILES, "profiles"],
+    ["https://api.dexscreener.com/token-boosts/latest/v1", "latest boosts"],
+    ["https://api.dexscreener.com/token-boosts/top/v1", "top boosts"],
+    ["https://api.dexscreener.com/community-takeovers/latest/v1", "community takeovers"],
+    ["https://api.geckoterminal.com/api/v2/networks/bsc/new_pools?include=base_token&page=1", "GeckoTerminal new pools", geckoPoolProfiles],
+    ["https://api.geckoterminal.com/api/v2/networks/bsc/trending_pools?include=base_token&page=1&duration=24h", "GeckoTerminal trending pools", geckoPoolProfiles]
+  ];
+}
+
 // DEX candidates are activity signals only, never predictions of a Binance listing.
 async function fetchEarly() {
   // Fail closed: never label a token as a pre-Alpha candidate if the current
@@ -110,14 +121,7 @@ async function fetchEarly() {
   const alpha = new Set(alphaPayload.tokens.map(t => String(t.contract).toLowerCase()));
   // Combine DEX Screener feeds with GeckoTerminal BSC pool discovery.
   // Every source only discovers addresses; DEX Screener pair data still decides eligibility.
-  const feeds = [
-    [DEX_PROFILES, "profiles"],
-    ["https://api.dexscreener.com/token-boosts/latest/v1", "latest boosts"],
-    ["https://api.dexscreener.com/token-boosts/top/v1", "top boosts"],
-    ["https://api.dexscreener.com/community-takeovers/latest/v1", "community takeovers"],
-    ["https://api.geckoterminal.com/api/v2/networks/bsc/new_pools?include=base_token&page=1", "GeckoTerminal new pools", geckoPoolProfiles],
-    ["https://api.geckoterminal.com/api/v2/networks/bsc/trending_pools?include=base_token&page=1&duration=24h", "GeckoTerminal trending pools", geckoPoolProfiles]
-  ];
+  const feeds = discoveryFeeds();
   const feedResults = await Promise.all(feeds.map(async ([url, label, parser]) => {
     try {
       const payload = await fetchJson(url, 10000);
@@ -271,6 +275,76 @@ async function fetchEarly() {
   return { candidates: found.slice(0, 30), watchlist: watchlistCandidates.slice(0, 30), scanned: unique.length, sources, diagnostics };
 }
 
+
+async function reviewBscContract(address) {
+  const alphaPayload = await getAlpha();
+  if (!alphaPayload || !Array.isArray(alphaPayload.tokens)) {
+    throw new Error("Binance Alpha list unavailable; contract review paused so Alpha status is not guessed");
+  }
+  const lower = address.toLowerCase();
+  const alphaListed = alphaPayload.tokens.some(token => String(token.contract).toLowerCase() === lower);
+  const feeds = await Promise.all(discoveryFeeds().map(async ([url, label, parser]) => {
+    try {
+      const payload = await fetchJson(url, 10000);
+      const data = parser ? parser(payload) : payload;
+      if (!Array.isArray(data)) throw new Error("Unexpected response");
+      const found = data.some(item => item && String(item.chainId).toLowerCase() === "bsc" &&
+        String(item.tokenAddress || "").toLowerCase() === lower);
+      return { name: label, status: "ok", found };
+    } catch (error) {
+      return { name: label, status: "error", found: false, error: error.message };
+    }
+  }));
+  const pairs = await fetchJson("https://api.dexscreener.com/tokens/v1/bsc/" + address, 12000);
+  if (!Array.isArray(pairs)) throw new Error("Unexpected DEX Screener market response");
+  const now = Date.now();
+  const pairReviews = pairs.filter(pair => pair && String(pair.chainId).toLowerCase() === "bsc" &&
+    String(pair.baseToken && pair.baseToken.address || "").toLowerCase() === lower).map(pair => {
+    const liquidityUsd = Number(pair.liquidity && pair.liquidity.usd || 0);
+    const volume24h = Number(pair.volume && pair.volume.h24 || 0);
+    const tx = pair.txns && pair.txns.h24 || {};
+    const txns24h = Number(tx.buys || 0) + Number(tx.sells || 0);
+    const created = Number(pair.pairCreatedAt || 0);
+    const ageHours = created ? (now - created) / 3600000 : null;
+    const reasons = [];
+    if (liquidityUsd < 10000) reasons.push("Liquidity below $10k");
+    if (volume24h < 5000) reasons.push("24h volume below $5k");
+    if (txns24h < 30) reasons.push("24h transactions below 30");
+    if (ageHours === null || !Number.isFinite(ageHours)) reasons.push("Pair age unavailable");
+    else if (ageHours < 0 || ageHours > 30 * 24) reasons.push("Pair older than 30 days");
+    return {
+      name: String(pair.baseToken && pair.baseToken.name || "Unknown token"),
+      symbol: String(pair.baseToken && pair.baseToken.symbol || ""),
+      liquidityUsd: Math.round(liquidityUsd),
+      volume24h: Math.round(volume24h),
+      txns24h,
+      ageHours: ageHours === null ? null : Math.round(ageHours * 10) / 10,
+      dex: String(pair.dexId || "BSC DEX"),
+      pairUrl: typeof pair.url === "string" && pair.url.startsWith("https://") ? pair.url : null,
+      passed: reasons.length === 0,
+      reasons
+    };
+  });
+  pairReviews.sort((a, b) => Number(b.passed) - Number(a.passed) || b.volume24h - a.volume24h);
+  const bestPair = pairReviews[0] || null;
+  const discoverySources = feeds.filter(feed => feed.status === "ok" && feed.found).map(feed => feed.name);
+  const reasons = bestPair ? bestPair.reasons.slice() : ["No matching BSC pair with this token as the base token"];
+  if (alphaListed) reasons.unshift("Already listed on Binance Alpha");
+  return {
+    ok: true,
+    contract: address,
+    checkedAt: new Date(now).toISOString(),
+    alphaListed,
+    discoverySources,
+    discoveryFeeds: feeds,
+    pairCount: pairReviews.length,
+    bestPair,
+    passedMarketFilters: !!bestPair && bestPair.passed,
+    eligiblePreAlpha: !!bestPair && bestPair.passed && !alphaListed,
+    reasons
+  };
+}
+
 function getEarly() {
   if (earlyCache && Date.now() - earlyCache.at < EARLY_TTL) return Promise.resolve(earlyCache.payload);
   if (!earlyInflight) earlyInflight = (async () => {
@@ -322,6 +396,17 @@ http.createServer(async (req, res) => {
       if (earlyCache) { res.writeHead(200, h); res.end(JSON.stringify({ ...earlyCache.payload, stale: true, error: e.message })); }
       else { res.writeHead(502, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
     }
+    return;
+  }
+  if (url === "/api/contract-review") {
+    const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
+    const address = new URL(req.url, "http://localhost").searchParams.get("address") || "";
+    if (!/^0x[a-f0-9]{40}$/i.test(address)) {
+      res.writeHead(400, h); res.end(JSON.stringify({ ok: false, error: "Enter a valid 42-character BSC contract address" }));
+      return;
+    }
+    try { res.writeHead(200, h); res.end(JSON.stringify(await reviewBscContract(address))); }
+    catch (e) { res.writeHead(502, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
     return;
   }
   if (url === "/api/wallet-activity") {
