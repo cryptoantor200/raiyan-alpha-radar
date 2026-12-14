@@ -35,6 +35,7 @@ function draw() {
   var nNew = st.tokens.filter(function (t) { return t.isNew; }).length;
   $("s1").textContent = st.loaded ? st.tokens.length : "\u2026";
   $("s2").textContent = st.loaded ? nNew : "\u2026";
+  $("s3").textContent = st.earlyLoaded ? st.candidates.length : "N/A";
   $("n1").textContent = st.loaded ? st.tokens.length + " on Alpha" : "";
   $("n2").textContent = st.loaded ? nNew + " new" : "";
   $("rf").disabled = st.loading; $("rf").textContent = st.loading ? "Loading\u2026" : "Refresh";
@@ -189,7 +190,7 @@ document.addEventListener("click", function (e) {
   var c = e.target.closest("[data-copy],[data-x],[data-t],[data-act],#rf,.card"); if (!c) return;
   if (c.dataset.copy) { e.stopPropagation(); copy(c.dataset.copy); }
   else if (c.dataset.x) closeT();
-  else if (c.dataset.t) { st.tab = c.dataset.t; st.limit = 60; history.replaceState(null, "", "#" + st.tab); draw(); }
+  else if (c.dataset.t) { st.tab = c.dataset.t; st.limit = 60; history.replaceState(null, "", "#" + st.tab); draw(); if (st.tab === "early") loadEarly(); }
   else if (c.dataset.act === "more") { st.limit += 60; draw(); }
   else if (c.dataset.act === "refresh" || c.id === "rf") load();
   else if (c.dataset.id) openT(c.dataset.id);
@@ -199,7 +200,8 @@ document.addEventListener("error", function (e) { var i = e.target; if (i && i.t
 $("q").addEventListener("input", function (e) { st.term = e.target.value.trim(); st.limit = 60; draw(); });
 var h0 = location.hash.slice(1); if (h0 === "new" || h0 === "early") st.tab = h0;
 draw(); load();
-setInterval(function () { if (!document.hidden) load(); }, REFRESH_MS);
+if (st.tab === "early") loadEarly();
+setInterval(function () { if (!document.hidden) { load(); if (st.tab === "early") loadEarly(); } }, REFRESH_MS);
 })();
  + Number(t.volume24h).toLocaleString() + '</dd></div>' +
     '<div><dt>24h transactions</dt><dd>' + Number(t.txns24h).toLocaleString() + '</dd></div>' +
