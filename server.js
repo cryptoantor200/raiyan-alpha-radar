@@ -1,15 +1,17 @@
 // Raiyan Alpha Radar: server-side route for the Binance Alpha token list.
 // Run with: node server.js   (Node 18+, no dependencies, no API key needed)
 const http = require("http"), fs = require("fs"), path = require("path");
+const { scanWalletActivity } = require("./wallet-activity");
 const PORT = process.env.PORT || 3000;
 const SRC = "https://www.binance.com/bapi/defi/v1/public/wallet-direct/buw/wallet/cex/alpha/all/token/list";
 const TTL = 60 * 1000;
 const EARLY_TTL = 5 * 60 * 1000;
+const WALLET_TTL = 5 * 60 * 1000;
 const WEEK = 7 * 24 * 3600 * 1000;
 const DATA_DIR = process.env.RADAR_DATA_DIR || path.join(__dirname, "data");
 const SEEN = path.join(DATA_DIR, "seen.json");
 const DEX_PROFILES = "https://api.dexscreener.com/token-profiles/latest/v1";
-let cache = null, inflight = null, earlyCache = null, earlyInflight = null, seenState = null;
+let cache = null, inflight = null, earlyCache = null, earlyInflight = null, walletCache = null, walletInflight = null, seenState = null;
 
 const loadSeen = () => {
   if (seenState) return seenState;
@@ -145,6 +147,20 @@ function getEarly() {
   return earlyInflight;
 }
 
+function getWalletActivity() {
+  if (walletCache && Date.now() - walletCache.at < WALLET_TTL) return Promise.resolve(walletCache.payload);
+  if (!walletInflight) walletInflight = (async () => {
+    try {
+      const early = await getEarly();
+      if (!early || !Array.isArray(early.candidates)) throw new Error("Early Detection candidates unavailable");
+      const data = await scanWalletActivity(early.candidates);
+      walletCache = { at: Date.now(), payload: data };
+      return data;
+    } finally { walletInflight = null; }
+  })();
+  return walletInflight;
+}
+
 function getAlpha() {
   if (cache && Date.now() - cache.at < TTL) return Promise.resolve(cache.payload);
   if (!inflight) inflight = (async () => {
@@ -169,6 +185,15 @@ http.createServer(async (req, res) => {
     catch (e) {
       if (earlyCache) { res.writeHead(200, h); res.end(JSON.stringify({ ...earlyCache.payload, stale: true, error: e.message })); }
       else { res.writeHead(502, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
+    }
+    return;
+  }
+  if (url === "/api/wallet-activity") {
+    const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
+    try { res.writeHead(200, h); res.end(JSON.stringify(await getWalletActivity())); }
+    catch (e) {
+      if (walletCache) { res.writeHead(200, h); res.end(JSON.stringify({ ...walletCache.payload, stale: true, error: e.message })); }
+      else { res.writeHead(503, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
     }
     return;
   }
