@@ -265,6 +265,7 @@
   draw();
   load();
   if (st.tab === "early") loadEarly();
+  if (st.tab === "wallet") loadWallet();
   setInterval(function () {
     if (!document.hidden) {
       load();
