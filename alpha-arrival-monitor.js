@@ -89,7 +89,7 @@ function createAlphaArrivalMonitor(options) {
         return payload.result;
       } catch (error) {
         lastError = error.name === "AbortError" ? new Error("BSC RPC timed out") : error;
-        const retryableProviderError = /BSC RPC -32701|address in your request|remove restrictions|BSC RPC HTTP (429|5\\d\\d)|BSC RPC timed out/i.test(lastError.message || "");
+        const retryableProviderError = /BSC RPC -32701|address in your request|remove restrictions|BSC RPC HTTP (429|5\d\d)|BSC RPC timed out/i.test(lastError.message || "");
         if (!retryableProviderError) throw lastError;
       } finally { clearTimeout(timerId); }
     }
