@@ -8,7 +8,8 @@
     err: "", stale: "", updatedAt: null, baselineAt: null, firstRun: false,
     contractInput: "", contractReview: null, contractReviewLoading: false, contractReviewError: "",
     alphaFlowLoaded: false, alphaFlowLoading: false, alphaFlowError: "", alphaFlowFrom: 0, alphaFlowTo: 0, alphaFlowUpdatedAt: null, alphaFlowProxy: "",
-    ownerExchangeLoaded: false, ownerExchangeLoading: false, ownerExchangeError: "", ownerExchangeFrom: 0, ownerExchangeTo: 0, ownerExchangeUpdatedAt: null, ownerExchangeWallets: [],\n    tokenHistoryContract: "", tokenHistoryFromBlock: "", tokenHistory: null, tokenHistoryLoading: false, tokenHistoryError: ""
+    ownerExchangeLoaded: false, ownerExchangeLoading: false, ownerExchangeError: "", ownerExchangeFrom: 0, ownerExchangeTo: 0, ownerExchangeUpdatedAt: null, ownerExchangeWallets: [],
+    tokenHistoryContract: "", tokenHistoryFromBlock: "", tokenHistory: null, tokenHistoryLoading: false, tokenHistoryError: ""
   };
   var REFRESH_MS = 5 * 60 * 1000;
 
