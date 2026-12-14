@@ -162,6 +162,25 @@
       .then(function () { clearTimeout(timeout); st.loading = false; draw(); });
   }
 
+  function loadWallet() {
+    if (st.walletLoading) return;
+    st.walletLoading = true; st.walletErr = ""; draw();
+    var ctl = new AbortController(), timeout = setTimeout(function () { ctl.abort(); }, 20000);
+    fetch("/api/wallet-activity", { signal: ctl.signal, cache: "no-store", headers: { Accept: "application/json" } })
+      .then(function (r) {
+        return r.json().catch(function () { return { ok: false, error: "Unreadable response (HTTP " + r.status + ")" }; });
+      })
+      .then(function (j) {
+        if (!j.ok || !Array.isArray(j.results)) throw new Error(j.error || "Wallet activity unavailable");
+        st.walletResults = j.results; st.walletFrom = j.fromBlock || 0; st.walletTo = j.toBlock || 0;
+        st.walletLoaded = true;
+      })
+      .catch(function (e) {
+        st.walletErr = e.name === "AbortError" ? "Transfer scan timed out." : e.message;
+      })
+      .then(function () { clearTimeout(timeout); st.walletLoading = false; draw(); });
+  }
+
   function loadEarly() {
     if (st.earlyLoading) return;
     st.earlyLoading = true; st.earlyErr = ""; draw();
