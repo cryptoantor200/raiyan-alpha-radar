@@ -76,7 +76,7 @@ async function scanOwnerExchangeFlows(tokens, options) {
           continue;
         }
         const [logs,symbolRaw,decimalsRaw]=await Promise.all([
-          rpc("eth_getLogs",[{address:contract,fromBlock:"0x"+fromBlock.toString(16),toBlock:"0x"+head.toString(16),topics:[TRANSFER_TOPIC,padTopic(owner)]}),
+          rpc("eth_getLogs",[{address:contract,fromBlock:"0x"+fromBlock.toString(16),toBlock:"0x"+head.toString(16),topics:[TRANSFER_TOPIC,padTopic(owner)]}]),
           rpc("eth_call",[{to:contract,data:"0x95d89b41"},"latest"]).catch(()=>null),
           rpc("eth_call",[{to:contract,data:"0x313ce567"},"latest"]).catch(()=>null)
         ]);
