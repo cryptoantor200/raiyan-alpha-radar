@@ -27,3 +27,16 @@ jobs:
           test -f index.html
           test -f style.css
           test -f package.json
+      - name: Smoke test local web server
+        run: |
+          PORT=4173 node server.js > /tmp/radar-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /tmp/radar-index.html; then break; fi
+            sleep 1
+          done
+          test -s /tmp/radar-index.html
+          curl --fail --silent http://127.0.0.1:4173/app.js | grep -q 'loadEarly'
+          curl --fail --silent http://127.0.0.1:4173/style.css | grep -q '.'
+          node -e "fetch('http://127.0.0.1:4173/').then(r => { if (!r.ok || !r.headers.get('content-type').includes('text/html')) process.exit(1); console.log('Homepage route OK'); })"
