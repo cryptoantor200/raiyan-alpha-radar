@@ -4,6 +4,8 @@ on:
     branches: [main]
   push:
     branches: [feature/alpha-radar-improvements]
+permissions:
+  contents: read
 jobs:
   syntax:
     runs-on: ubuntu-latest
