@@ -247,6 +247,7 @@
   draw();
   load();
   if (st.tab === "early") loadEarly();
+  if (st.tab === "wallet") loadWallet();
   setInterval(function () {
     if (!document.hidden) {
       load();
@@ -366,6 +367,7 @@
       st.tab = c.dataset.t; st.limit = 60;
       history.replaceState(null, "", "#" + st.tab); draw();
       if (st.tab === "early") loadEarly();
+      if (st.tab === "wallet") loadWallet();
     } else if (c.dataset.act === "early-refresh") loadEarly();
     else if (c.dataset.act === "more") { st.limit += 60; draw(); }
     else if (c.dataset.act === "refresh" || c.id === "rf") load();
@@ -382,7 +384,7 @@
   $("q").addEventListener("input", function (e) { st.term = e.target.value.trim(); st.limit = 60; draw(); });
 
   var initialTab = location.hash.slice(1);
-  if (initialTab === "new" || initialTab === "early") st.tab = initialTab;
+  if (initialTab === "new" || initialTab === "early" || initialTab === "wallet") st.tab = initialTab;
   draw();
   load();
   if (st.tab === "early") loadEarly();
@@ -390,6 +392,7 @@
     if (!document.hidden) {
       load();
       if (st.tab === "early") loadEarly();
+      if (st.tab === "wallet") loadWallet();
     }
   }, REFRESH_MS);
 })();
