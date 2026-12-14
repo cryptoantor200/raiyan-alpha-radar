@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var st = {
-    tokens: [], candidates: [], walletResults: [], tab: "alpha", term: "", limit: 60,
+    tokens: [], candidates: [], watchlist: [], walletResults: [], tab: "alpha", term: "", limit: 60,
     loading: false, loaded: false, earlyLoading: false, earlyLoaded: false,
     earlyErr: "", earlyStale: "", earlyUpdatedAt: null, earlyScanned: 0, earlySources: [], earlyDiagnostics: null, walletLoaded: false, walletLoading: false, walletErr: "", walletFrom: 0, walletTo: 0,
     err: "", stale: "", updatedAt: null, baselineAt: null, firstRun: false
@@ -30,10 +30,10 @@
   }
   function added(t) { return t.tracked ? fd(t.firstSeen) : "Already listed when tracking began"; }
 
-  function earlyCard(t) {
+  function earlyCard(t, isWatchlist) {
     return '<article class="card"><div class="row">' + av(t) +
       '<div class="grow"><div class="nm">' + esc(t.name) + '</div><span class="sym">' + esc(t.symbol) + '</span></div></div>' +
-      '<div class="chips"><span class="net">BSC</span><span class="badge u">UNVERIFIED SIGNAL</span></div>' +
+      '<div class="chips"><span class="net">BSC</span><span class="badge u">' + (isWatchlist ? 'WATCHLIST · LOW LIQUIDITY' : 'UNVERIFIED SIGNAL') + '</span></div>' +
       '<dl class="meta"><div><dt>Liquidity</dt><dd>$' + Number(t.liquidityUsd || 0).toLocaleString() + '</dd></div>' +
       '<div><dt>24h volume</dt><dd>$' + Number(t.volume24h || 0).toLocaleString() + '</dd></div>' +
       '<div><dt>24h transactions</dt><dd>' + Number(t.txns24h || 0).toLocaleString() + '</dd></div>' +
@@ -109,8 +109,13 @@
         var candidates = st.candidates.filter(function (t) {
           return !st.term || (t.name + t.symbol + t.contract).toLowerCase().indexOf(st.term.toLowerCase()) > -1;
         });
-        html += candidates.length ? '<div class="list">' + candidates.map(earlyCard).join("") + '</div>' :
+        html += candidates.length ? '<div class="list">' + candidates.map(function (t) { return earlyCard(t, false); }).join("") + '</div>' :
           '<div class="empty">No BSC candidates currently pass these filters.</div>';
+        var watch = st.watchlist.filter(function (t) {
+          return !st.term || (t.name + t.symbol + t.contract).toLowerCase().indexOf(st.term.toLowerCase()) > -1;
+        });
+        if (watch.length) html += '<h3>Watchlist · Liquidity below $10k only</h3><p class="note">These tokens pass volume, transaction and pair-age checks, but fail the liquidity threshold. They are not qualified signals and are excluded from Wallet Activity scans.</p><div class="list">' +
+          watch.map(function (t) { return earlyCard(t, true); }).join("") + '</div>';
       }
 
     } else if (st.tab === "wallet") {
@@ -215,7 +220,7 @@
       })
       .then(function (j) {
         if (!Array.isArray(j.candidates)) throw new Error(j.error || "Candidate feed unavailable");
-        st.candidates = j.candidates; st.earlyScanned = j.scanned || 0; st.earlySources = Array.isArray(j.sources) ? j.sources : []; st.earlyDiagnostics = j.diagnostics || null;
+        st.candidates = j.candidates; st.watchlist = Array.isArray(j.watchlist) ? j.watchlist : []; st.earlyScanned = j.scanned || 0; st.earlySources = Array.isArray(j.sources) ? j.sources : []; st.earlyDiagnostics = j.diagnostics || null;
         st.earlyUpdatedAt = j.updatedAt || null; st.earlyStale = j.stale ? (j.error || "unknown error") : "";
         st.earlyLoaded = true;
       })

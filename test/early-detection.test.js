@@ -7,6 +7,7 @@ const alphaAddress = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const candidateAddress = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const quoteCandidate = "0xcccccccccccccccccccccccccccccccccccccccc";
 const boostedCandidate = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+const lowLiquidityCandidate = "0xffffffffffffffffffffffffffffffffffffffff";
 const wbnbAddress = "0xdddddddddddddddddddddddddddddddddddddddd";
 const dataDir = path.join("/tmp", "raiyan-radar-test-" + process.pid);
 process.env.RADAR_DATA_DIR = dataDir;
@@ -28,7 +29,8 @@ global.fetch = async url => {
     return json([
       { chainId: "bsc", tokenAddress: candidateAddress, description: "Candidate", url: "https://dexscreener.com/bsc/candidate" },
       { chainId: "bsc", tokenAddress: alphaAddress, description: "Already listed" },
-      { chainId: "bsc", tokenAddress: quoteCandidate, description: "Quote-side token" }
+      { chainId: "bsc", tokenAddress: quoteCandidate, description: "Quote-side token" },
+      { chainId: "bsc", tokenAddress: lowLiquidityCandidate, description: "Low liquidity watchlist" }
     ]);
   }
   if (url.includes("/token-boosts/latest/v1")) {
@@ -55,6 +57,12 @@ global.fetch = async url => {
         quoteToken: { address: wbnbAddress }, priceUsd: "0.10",
         liquidity: { usd: 15000 }, volume: { h24: 7000 }, txns: { h24: { buys: 20, sells: 15 } },
         pairCreatedAt: recent, dexId: "pancakeswap", url: "https://dexscreener.com/bsc/boosted-pair"
+      },
+      {
+        chainId: "bsc", baseToken: { address: lowLiquidityCandidate, name: "Low Liquidity", symbol: "LOW" },
+        quoteToken: { address: wbnbAddress }, priceUsd: "0.05",
+        liquidity: { usd: 5307 }, volume: { h24: 116867 }, txns: { h24: { buys: 1200, sells: 1288 } },
+        pairCreatedAt: recent, dexId: "pancakeswap", url: "https://dexscreener.com/bsc/low-liquidity"
       },
       {
         chainId: "bsc", baseToken: { address: wbnbAddress, name: "Wrapped BNB", symbol: "WBNB" },
@@ -91,18 +99,24 @@ function request(pathname) {
   const result = JSON.parse(response.body);
   assert.equal(result.ok, true);
   assert.equal(result.count, 2);
-  assert.equal(result.scanned, 3);
+  assert.equal(result.scanned, 4);
+  assert.equal(result.watchlist.length, 1);
+  assert.equal(result.watchlist[0].contract, lowLiquidityCandidate);
+  assert.equal(result.watchlist[0].liquidityUsd, 5307);
+  assert.equal(result.watchlist[0].volume24h, 116867);
+  assert.equal(result.diagnostics.market.watchlistSignals, 1);
   assert.ok(result.sources.includes("latest boosts"));
-  assert.equal(result.diagnostics.totalProfiles, 4);
-  assert.equal(result.diagnostics.bscProfiles, 4);
-  assert.equal(result.diagnostics.validBscContracts, 4);
+  assert.equal(result.diagnostics.totalProfiles, 5);
+  assert.equal(result.diagnostics.bscProfiles, 5);
+  assert.equal(result.diagnostics.validBscContracts, 5);
   assert.equal(result.diagnostics.excludedAlphaContracts, 1);
-  assert.equal(result.diagnostics.uniqueCandidates, 3);
+  assert.equal(result.diagnostics.uniqueCandidates, 4);
   assert.deepEqual(result.diagnostics.feeds.map(x => x.status), ["ok", "ok", "ok", "ok"]);
-  assert.equal(result.diagnostics.market.pairsReturned, 4);
-  assert.equal(result.diagnostics.market.matchedBasePairs, 3);
+  assert.equal(result.diagnostics.market.pairsReturned, 5);
+  assert.equal(result.diagnostics.market.matchedBasePairs, 4);
   assert.equal(result.diagnostics.market.passedMarketFilters, 2);
-  assert.equal(result.diagnostics.market.rejectedContracts, 1);
+  assert.equal(result.diagnostics.market.rejectedContracts, 2);
+  assert.equal(result.diagnostics.market.rejectionCounts.liquidityBelowMinimum, 1);
   assert.equal(result.diagnostics.market.rejectionCounts.noMatchingBasePair, 1);
   assert.equal(result.diagnostics.market.reviews.find(x => x.contract === quoteCandidate).reasons[0], "No matching BSC pair with this token as the base token");
   assert.equal(result.candidates[0].contract, candidateAddress);

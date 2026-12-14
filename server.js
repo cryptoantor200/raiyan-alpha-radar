@@ -126,7 +126,7 @@ async function fetchEarly() {
   const pairs = await fetchJson("https://api.dexscreener.com/tokens/v1/bsc/" + addresses, 12000);
   if (!Array.isArray(pairs)) throw new Error("Unexpected DEX Screener market response");
   const byAddress = new Map(unique.map(p => [p.tokenAddress.toLowerCase(), p]));
-  const now = Date.now(), found = [];
+  const now = Date.now(), found = [], watchlist = new Map();
   const reviews = new Map(unique.map(p => [p.tokenAddress.toLowerCase(), {
     contract: p.tokenAddress,
     profile: String(p.description || p.tokenAddress.slice(0, 10)),
@@ -190,8 +190,16 @@ async function fetchEarly() {
         reasons
       };
     }
-    if (reasons.length) continue;
+    if (reasons.length) {
+      // Separate watchlist only when liquidity is the sole failed rule.
+      if (reasons.length === 1 && reasons[0] === "Liquidity below $10k") {
+        const previousWatch = watchlist.get(addr);
+        if (!previousWatch || candidate.volume24h > previousWatch.volume24h) watchlist.set(addr, candidate);
+      }
+      continue;
+    }
     review.passed = true;
+    watchlist.delete(addr);
     const previous = found.findIndex(x => x.contract.toLowerCase() === addr);
     if (previous === -1) found.push(candidate);
     else if (candidate.volume24h > found[previous].volume24h) found[previous] = candidate;
@@ -222,9 +230,16 @@ async function fetchEarly() {
     passedMarketFilters: found.length,
     rejectedContracts: Array.from(reviews.values()).filter(r => !r.passed).length,
     rejectionCounts,
-    reviews: Array.from(reviews.values())
+    reviews: Array.from(reviews.values()),
+    watchlistSignals: Array.from(watchlist.values()).filter(item => {
+      const review = reviews.get(item.contract.toLowerCase());
+      return review && !review.passed;
+    }).length
   };
-  return { candidates: found.slice(0, 30), scanned: unique.length, sources, diagnostics };
+  const watchlistCandidates = Array.from(watchlist.values())
+    .filter(item => !reviews.get(item.contract.toLowerCase()).passed)
+    .sort((a, b) => b.volume24h - a.volume24h);
+  return { candidates: found.slice(0, 30), watchlist: watchlistCandidates.slice(0, 30), scanned: unique.length, sources, diagnostics };
 }
 
 function getEarly() {
@@ -232,7 +247,7 @@ function getEarly() {
   if (!earlyInflight) earlyInflight = (async () => {
     try {
       const data = await fetchEarly(), now = Date.now();
-      earlyCache = { at: now, payload: { ok: true, source: "DEX Screener public API", updatedAt: new Date(now).toISOString(), scanned: data.scanned, sources: data.sources || [], diagnostics: data.diagnostics || null, count: data.candidates.length, candidates: data.candidates } };
+      earlyCache = { at: now, payload: { ok: true, source: "DEX Screener public API", updatedAt: new Date(now).toISOString(), scanned: data.scanned, sources: data.sources || [], diagnostics: data.diagnostics || null, count: data.candidates.length, candidates: data.candidates, watchlist: data.watchlist || [] } };
       return earlyCache.payload;
     } finally { earlyInflight = null; }
   })();
