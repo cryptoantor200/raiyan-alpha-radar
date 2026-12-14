@@ -91,13 +91,15 @@ function request(pathname) {
   const result = JSON.parse(response.body);
   assert.equal(result.ok, true);
   assert.equal(result.count, 2);
-  assert.equal(result.scanned, 3);\n  assert.ok(result.sources.includes("latest boosts"));
+  assert.equal(result.scanned, 3);
+  assert.ok(result.sources.includes("latest boosts"));
   assert.equal(result.candidates[0].contract, candidateAddress);
   assert.equal(result.candidates[0].priceUsd, "0.25");
   assert.equal(result.candidates[0].volume24h, 12000);
   assert.equal(result.candidates[0].dex, "pancakeswap");
   assert.ok(!result.candidates.some(x => x.contract === alphaAddress));
-  assert.ok(!result.candidates.some(x => x.contract === quoteCandidate));\n  assert.ok(result.candidates.some(x => x.contract === boostedCandidate));
+  assert.ok(!result.candidates.some(x => x.contract === quoteCandidate));
+  assert.ok(result.candidates.some(x => x.contract === boostedCandidate));
   console.log("Early Detection integration checks passed: multi-feed discovery, Alpha exclusion, quote-side rejection, thresholds, and pair selection.");
   fs.rmSync(dataDir, { recursive: true, force: true });
   process.exit(0);
