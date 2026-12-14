@@ -475,8 +475,8 @@ function getOwnerExchangeFlows() {
       const combined = early.candidates.map(item => ({ ...item, radarStatus: "qualified" }))
         .concat((Array.isArray(early.watchlist) ? early.watchlist : []).map(item => ({ ...item, radarStatus: "watchlist" })));
       const unique = Array.from(new Map(combined.map(item => [String(item.contract || "").toLowerCase(), item])).values())
-        .sort((a, b) => Number(b.volume24h || 0) - Number(a.volume24h || 0)).slice(0, 15);
-      const data = await scanOwnerExchangeFlows(unique, { maxTokens: 15, windowBlocks: 1200 });
+        .sort((a, b) => Number(b.volume24h || 0) - Number(a.volume24h || 0)).slice(0, 30);
+      const data = await scanOwnerExchangeFlows(unique, { maxTokens: 30, windowBlocks: 10000 });
       data.radarTokensAvailable = combined.length;
       data.results = data.results.map(result => {
         const match = unique.find(item => String(item.contract).toLowerCase() === result.contract.toLowerCase());

@@ -130,7 +130,7 @@
 
     var html = "";
     if (st.tab === "owner-exchange") {
-      html = '<div class="warn"><b>Owner → Exchange transfer monitor · BSC.</b> Scans owner() wallet outgoing BEP-20 transfers from current Early Detection candidates and compares destinations with a partial list of public exchange-labelled wallets. This is an on-chain clue, not proof of a listing.</div>';
+      html = '<div class="warn"><b>Owner → Exchange transfer monitor · BSC.</b> Scans owner() outgoing transfers AND any transfers sent to the known exchange wallet list, across up to 30 current Early Detection candidates/watchlist tokens. This is an on-chain clue, not proof of a listing.</div>';
       html += '<p class="note">BSC blocks ' + Number(st.ownerExchangeFrom).toLocaleString() + '–' + Number(st.ownerExchangeTo).toLocaleString() +
         (st.ownerExchangeUpdatedAt ? ' · Updated ' + fd(Date.parse(st.ownerExchangeUpdatedAt)) : '') + '</p>';
       html += '<button class="btn" data-act="owner-exchange-refresh" ' + (st.ownerExchangeLoading ? 'disabled' : '') + '>' +
@@ -142,8 +142,8 @@
         var exchangeEvents = st.ownerExchangeEvents || [];
         html += '<p class="note">' + st.ownerExchangeResults.length + ' token contracts scanned · ' +
           exchangeEvents.filter(function (e) { return !!e.exchange; }).length + ' transfers to known exchange wallets · ' +
-          exchangeEvents.length + ' owner outgoing transfers total.</p>';
-        if (!exchangeEvents.length) html += '<div class="empty">No owner outgoing token transfers found in the recent scan window. Owner() may be unavailable for some tokens.</div>';
+          exchangeEvents.length + ' total matching transfer events (owner or exchange destination).</p>';
+        if (!exchangeEvents.length) html += '<div class="empty">No matching owner or known-exchange transfer found in this scan window. This does not prove no exchange activity occurred.</div>';
         else html += '<div class="list">' + exchangeEvents.map(function (e) {
           var parent = st.ownerExchangeResults.find(function (r) { return r.contract.toLowerCase() === e.contract.toLowerCase(); }) || {};
           var destination = e.exchange ? '<span class="badge n">' + esc(e.exchange) + ' · ' + esc(e.exchangeLabel) + '</span>' :
@@ -159,7 +159,7 @@
             (e.txHash ? '<p class="note"><a class="lk" href="https://bscscan.com/tx/' + esc(e.txHash) + '" target="_blank" rel="noopener noreferrer">View BscScan transaction</a></p>' : '') +
             '</article>';
         }).join('') + '</div>';
-        html += '<p class="note">Exchange labels are a small, manually maintained sample of BscScan-tagged BSC wallets (Binance, KuCoin, Bitget). Many exchange deposit wallets are unique per user or not in this list. Owner() may identify a contract admin rather than the project founder; renounced, custom, or proxy ownership can prevent detection. No transfer in this scan does not mean no exchange activity.</p>';
+        html += '<p class="note">Exchange labels are a small, manually maintained sample of BscScan-tagged BSC wallets (Binance, KuCoin, Bitget). Many exchange deposit wallets are unique per user or not in this list. This wider scan also catches transfers from non-owner wallets into the listed exchange addresses. The exchange address list is still incomplete; private deposit wallets and unknown exchange wallets are not covered. Owner() may identify a contract admin rather than the project founder.</p>';
         html += '<details class="note"><summary>Known exchange wallet labels used (' + st.ownerExchangeWallets.length + ')</summary>' +
           st.ownerExchangeWallets.map(function (w) { return '<div>' + esc(w.exchange) + ' · ' + esc(w.label) + ' · <span class="mono">' + esc(w.address) + '</span></div>'; }).join('') + '</details>';
       }
