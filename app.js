@@ -114,7 +114,11 @@
                 var bp = r.bestPair;
                 return '<div style="margin-top:6px"><span class="mono">' + esc(sh(r.contract)) + '</span> — ' +
                   (r.passed ? 'PASSED' : esc((r.reasons || []).join('; '))) +
-                  (bp ? ' · liquidity 
+                  (bp ? ' · liquidity $' + Number(bp.liquidityUsd).toLocaleString() + ', volume $' +
+                    Number(bp.volume24h).toLocaleString() + ', txns ' + Number(bp.txns24h).toLocaleString() +
+                    ', age ' + (bp.ageHours === null ? 'unknown' : esc(bp.ageHours) + 'h') : '') + '</div>';
+              }).join('') + '</div>';
+            }
         }
         var candidates = st.candidates.filter(function (t) {
           return !st.term || (t.name + t.symbol + t.contract).toLowerCase().indexOf(st.term.toLowerCase()) > -1;
