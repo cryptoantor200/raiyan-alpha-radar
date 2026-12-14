@@ -36,5 +36,10 @@ const mockFetch=async(_url,options)=>{
  assert.equal(out.events.find(e=>e.txHash==="0x"+"1".repeat(64)).amount,"12.5");
  assert.equal(out.events.find(e=>e.to==="0x"+"c".repeat(40)).destinationType,"owner-outgoing-unlabelled");
  assert.equal(out.events.find(e=>e.from===other).signalType,"TOKEN_TO_EXCHANGE");
- console.log("Owner-to-exchange flow tests passed.");
+ assert.equal(out.results[0].walletFlow.status,"available");
+ assert.equal(out.results[0].walletFlow.transferEvents,3);
+ assert.equal(out.results[0].walletFlow.topNetInflows[0].address,"0x"+"c".repeat(40));
+ assert.equal(out.results[0].walletFlow.topNetInflows[0].netAmount,"2.5");
+ assert.equal(out.results[0].walletFlow.topNetOutflows[0].address,owner);
+ console.log("Owner-to-exchange and net wallet flow tests passed.");
 })().catch(error=>{console.error(error);process.exit(1);});

@@ -75,11 +75,14 @@ async function scanOwnerExchangeFlows(tokens, options) {
           results.push({contract,name:token.name||null,symbol:token.symbol||null,owner,status:"renounced-or-zero-owner",events:[]});
           continue;
         }
-        const [ownerLogs,exchangeLogs,symbolRaw,decimalsRaw]=await Promise.all([
+        const walletFlowWindowBlocks=Math.max(100,Math.min(Number(opts.walletFlowWindowBlocks)||1200,2000));
+        const walletFlowFromBlock=Math.max(0,head-walletFlowWindowBlocks+1);
+        const [ownerLogs,exchangeLogs,symbolRaw,decimalsRaw,walletFlowLogsResult]=await Promise.all([
           rpc("eth_getLogs",[{address:contract,fromBlock:"0x"+fromBlock.toString(16),toBlock:"0x"+head.toString(16),topics:[TRANSFER_TOPIC,padTopic(owner)]}]),
           rpc("eth_getLogs",[{address:contract,fromBlock:"0x"+fromBlock.toString(16),toBlock:"0x"+head.toString(16),topics:[TRANSFER_TOPIC,null,EXCHANGE_WALLETS.map(w=>padTopic(w.address))]}]).catch(()=>[]),
           rpc("eth_call",[{to:contract,data:"0x95d89b41"},"latest"]).catch(()=>null),
-          rpc("eth_call",[{to:contract,data:"0x313ce567"},"latest"]).catch(()=>null)
+          rpc("eth_call",[{to:contract,data:"0x313ce567"},"latest"]).catch(()=>null),
+          rpc("eth_getLogs",[{address:contract,fromBlock:"0x"+walletFlowFromBlock.toString(16),toBlock:"0x"+head.toString(16),topics:[TRANSFER_TOPIC]}]).then(logs=>({logs,error:null})).catch(error=>({logs:[],error:error.message}))
         ]);
         const logMap=new Map();
         for(const log of [...(Array.isArray(ownerLogs)?ownerLogs:[]),...(Array.isArray(exchangeLogs)?exchangeLogs:[])]) {
@@ -91,6 +94,33 @@ async function scanOwnerExchangeFlows(tokens, options) {
         const symbol=decodeString(symbolRaw);
         const decimals=typeof decimalsRaw==="string"&&/^0x[0-9a-f]+$/i.test(decimalsRaw)?Number.parseInt(decimalsRaw,16):null;
         const validDecimals=Number.isInteger(decimals)&&decimals>=0&&decimals<=36?decimals:null;
+        const walletFlow=walletFlowLogsResult.error
+          ? {status:"unavailable",error:walletFlowLogsResult.error,fromBlock:walletFlowFromBlock,toBlock:head,windowBlocks:walletFlowWindowBlocks,transferEvents:0,topNetInflows:[],topNetOutflows:[]}
+          : (() => {
+            const flows=new Map();
+            const excluded=new Set([ZERO,"0x000000000000000000000000000000000000dead",contract,...EXCHANGE_MAP.keys()]);
+            for(const log of walletFlowLogsResult.logs) {
+              if(!log||!Array.isArray(log.topics)||log.topics.length<3||!/^0x[0-9a-f]{64}$/i.test(String(log.data||""))) continue;
+              const from="0x"+String(log.topics[1]).slice(-40).toLowerCase();
+              const to="0x"+String(log.topics[2]).slice(-40).toLowerCase();
+              if(!/^0x[a-f0-9]{40}$/.test(from)||!/^0x[a-f0-9]{40}$/.test(to)) continue;
+              let raw; try { raw=BigInt(log.data); } catch(e) { continue; }
+              if(raw<=0n) continue;
+              if(!excluded.has(from)) {
+                const item=flows.get(from)||{address:from,netRaw:0n,inRaw:0n,outRaw:0n,inEvents:0,outEvents:0};
+                item.netRaw-=raw; item.outRaw+=raw; item.outEvents++; flows.set(from,item);
+              }
+              if(!excluded.has(to)) {
+                const item=flows.get(to)||{address:to,netRaw:0n,inRaw:0n,outRaw:0n,inEvents:0,outEvents:0};
+                item.netRaw+=raw; item.inRaw+=raw; item.inEvents++; flows.set(to,item);
+              }
+            }
+            const format=item=>({address:item.address,netRaw:item.netRaw.toString(),netAmount:validDecimals===null?null:units(item.netRaw<0n?-item.netRaw:item.netRaw,validDecimals),incomingRaw:item.inRaw.toString(),incomingAmount:validDecimals===null?null:units(item.inRaw,validDecimals),outgoingRaw:item.outRaw.toString(),outgoingAmount:validDecimals===null?null:units(item.outRaw,validDecimals),incomingEvents:item.inEvents,outgoingEvents:item.outEvents});
+            const sorted=Array.from(flows.values());
+            return {status:"available",fromBlock:walletFlowFromBlock,toBlock:head,windowBlocks:walletFlowWindowBlocks,transferEvents:walletFlowLogsResult.logs.length,
+              topNetInflows:sorted.filter(x=>x.netRaw>0n).sort((a,b)=>a.netRaw>b.netRaw?-1:a.netRaw<b.netRaw?1:0).slice(0,5).map(format),
+              topNetOutflows:sorted.filter(x=>x.netRaw<0n).sort((a,b)=>a.netRaw<b.netRaw?-1:a.netRaw>b.netRaw?1:0).slice(0,5).map(format)};
+          })();
         const events=[];
         for(const log of logs) {
           if(!log||!Array.isArray(log.topics)||log.topics.length<3||!/^0x[0-9a-f]{64}$/i.test(String(log.data||""))) continue;
@@ -116,6 +146,7 @@ async function scanOwnerExchangeFlows(tokens, options) {
           contract,name:token.name||null,symbol:symbol||token.symbol||null,owner,
           status:"scanned",transferCount:events.length,
           knownExchangeTransfers:events.filter(e=>e.exchange).length,
+          walletFlow,
           events:events.slice(0,20)
         });
       } catch(error) {
