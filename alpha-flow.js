@@ -1,10 +1,10 @@
 "use strict";
 
-const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const ALPHA_PROXY = "0x73d8bd54f7cf5fab43fe4ef40a62d390644946db";
-const ZERO = "0x0000000000000000000000000000000000000000";
+// BscScan transaction receipts show this proxy-emitted event alongside the
+// ERC-20 transfer into the Alpha proxy. Its data contains amount + token address.
+const ALPHA_PROXY_FLOW_TOPIC = "0x4dab889cfc8f95ccdff2db01dddd5ada5dc94b9dc5c5ac049258c40945b7bf12";
 const DEFAULT_RPC = "https://bsc-rpc.publicnode.com";
-const topicAddress = address => "0x" + address.slice(2).toLowerCase().padStart(64, "0");
 
 function decodeAbiString(value) {
   if (typeof value !== "string" || !/^0x[0-9a-f]*$/i.test(value) || value.length < 66) return null;
@@ -65,54 +65,44 @@ async function scanAlphaProxyFlows(options) {
   const head = Number.parseInt(headHex, 16);
   if (!Number.isSafeInteger(head) || head <= 0) throw new Error("BSC RPC returned an invalid block height");
   const fromBlock = Math.max(0, head - windowBlocks + 1);
-  const fromHex = "0x" + fromBlock.toString(16);
-  const toHex = "0x" + head.toString(16);
-  const proxyTopic = topicAddress(ALPHA_PROXY);
-  const incoming = await rpc("eth_getLogs", [{
-    fromBlock: fromHex, toBlock: toHex,
-    topics: [TRANSFER_TOPIC, null, proxyTopic]
+  const logs = await rpc("eth_getLogs", [{
+    address: ALPHA_PROXY,
+    fromBlock: "0x" + fromBlock.toString(16),
+    toBlock: "0x" + head.toString(16),
+    topics: [ALPHA_PROXY_FLOW_TOPIC]
   }]);
-  const outgoing = await rpc("eth_getLogs", [{
-    fromBlock: fromHex, toBlock: toHex,
-    topics: [TRANSFER_TOPIC, proxyTopic]
-  }]);
-  if (!Array.isArray(incoming) || !Array.isArray(outgoing)) throw new Error("BSC RPC returned invalid Alpha proxy logs");
+  if (!Array.isArray(logs)) throw new Error("BSC RPC returned invalid Alpha proxy events");
 
   const grouped = new Map();
-  function add(log, direction) {
-    if (!log || !/^0x[a-f0-9]{40}$/i.test(String(log.address || "")) ||
-        !Array.isArray(log.topics) || log.topics.length < 3 ||
-        typeof log.topics[1] !== "string" || typeof log.topics[2] !== "string" ||
-        !/^0x[0-9a-f]+$/i.test(String(log.data || ""))) return;
-    const contract = log.address.toLowerCase();
-    const from = "0x" + log.topics[1].slice(-40).toLowerCase();
-    const to = "0x" + log.topics[2].slice(-40).toLowerCase();
-    if (from === ZERO || to === ZERO) return;
+  for (const log of logs) {
+    if (!log || !Array.isArray(log.topics) || log.topics.length < 3 ||
+        String(log.address || "").toLowerCase() !== ALPHA_PROXY ||
+        !/^0x[0-9a-f]{128}$/i.test(String(log.data || ""))) continue;
+    const wallet = "0x" + String(log.topics[2]).slice(-40).toLowerCase();
+    const body = log.data.slice(2);
     let amount;
-    try { amount = BigInt(log.data); } catch (e) { return; }
-    if (amount <= 0n) return;
+    try { amount = BigInt("0x" + body.slice(0, 64)); } catch (e) { continue; }
+    const contract = "0x" + body.slice(64 + 24, 128).toLowerCase();
+    if (!/^0x[a-f0-9]{40}$/.test(contract) || amount <= 0n) continue;
     if (!grouped.has(contract)) grouped.set(contract, {
-      contract, depositCount: 0, withdrawalCount: 0, depositRaw: 0n, withdrawalRaw: 0n,
+      contract, depositCount: 0, depositRaw: 0n, wallets: new Set(),
       firstBlock: Number.MAX_SAFE_INTEGER, lastBlock: 0, events: []
     });
     const item = grouped.get(contract);
     const block = Number.parseInt(log.blockNumber || "0x0", 16) || 0;
+    item.depositCount++;
+    item.depositRaw += amount;
+    item.wallets.add(wallet);
     item.firstBlock = Math.min(item.firstBlock, block);
     item.lastBlock = Math.max(item.lastBlock, block);
-    if (direction === "deposit") { item.depositCount++; item.depositRaw += amount; }
-    else { item.withdrawalCount++; item.withdrawalRaw += amount; }
     item.events.push({
-      direction, from, to, amountRaw: amount.toString(),
+      wallet, amountRaw: amount.toString(), blockNumber: block,
       txHash: typeof log.transactionHash === "string" ? log.transactionHash : null,
-      blockNumber: block,
       logIndex: Number.parseInt(log.logIndex || "0x0", 16) || 0
     });
   }
-  incoming.forEach(log => add(log, "deposit"));
-  outgoing.forEach(log => add(log, "withdrawal"));
 
-  const groups = Array.from(grouped.values()).sort((a, b) =>
-    (b.depositCount + b.withdrawalCount) - (a.depositCount + a.withdrawalCount));
+  const groups = Array.from(grouped.values()).sort((a, b) => b.depositCount - a.depositCount);
   let cursor = 0;
   async function metadataWorker() {
     while (cursor < groups.length && cursor < 30) {
@@ -129,32 +119,24 @@ async function scanAlphaProxyFlows(options) {
   }
   await Promise.all(Array.from({ length: Math.min(3, groups.length, 30) }, metadataWorker));
 
-  const flows = groups.slice(0, 30).map(item => {
-    const net = item.depositRaw - item.withdrawalRaw;
-    const decimals = item.decimals;
-    const amount = raw => decimals === null ? null : formatUnits(raw, decimals);
-    return {
-      contract: item.contract, symbol: item.symbol, decimals,
-      depositCount: item.depositCount, withdrawalCount: item.withdrawalCount,
-      depositRaw: item.depositRaw.toString(), withdrawalRaw: item.withdrawalRaw.toString(),
-      netRaw: net.toString(), depositAmount: amount(item.depositRaw),
-      withdrawalAmount: amount(item.withdrawalRaw), netAmount: amount(net),
-      firstBlock: item.firstBlock === Number.MAX_SAFE_INTEGER ? null : item.firstBlock,
-      lastBlock: item.lastBlock,
-      events: item.events.sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex).slice(0, 20)
-    };
-  });
+  const flows = groups.slice(0, 30).map(item => ({
+    contract: item.contract, symbol: item.symbol, decimals: item.decimals,
+    depositCount: item.depositCount, uniqueWallets: item.wallets.size,
+    depositRaw: item.depositRaw.toString(),
+    depositAmount: item.decimals === null ? null : formatUnits(item.depositRaw, item.decimals),
+    firstBlock: item.firstBlock === Number.MAX_SAFE_INTEGER ? null : item.firstBlock,
+    lastBlock: item.lastBlock,
+    events: item.events.sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex).slice(0, 20)
+  }));
 
   return {
-    ok: true,
-    network: "BSC",
-    source: "BSC ERC-20 Transfer logs filtered to the publicly labelled Binance Alpha 2.0 Router Proxy",
+    ok: true, network: "BSC",
+    source: "BSC logs emitted by the publicly labelled Binance Alpha 2.0 Router Proxy",
     proxyAddress: ALPHA_PROXY,
     updatedAt: new Date().toISOString(),
     fromBlock, toBlock: head, scanWindowBlocks: windowBlocks,
-    incomingEvents: incoming.length, outgoingEvents: outgoing.length,
-    scannedContracts: grouped.size, flows
+    proxyEvents: logs.length, scannedContracts: grouped.size, flows
   };
 }
 
-module.exports = { scanAlphaProxyFlows, ALPHA_PROXY, TRANSFER_TOPIC, decodeAbiString, formatUnits };
+module.exports = { scanAlphaProxyFlows, ALPHA_PROXY, ALPHA_PROXY_FLOW_TOPIC, decodeAbiString, formatUnits };
