@@ -180,12 +180,19 @@
             var cardHtml = '<article class="card"><div class="nm">' + esc(t.name) + ' <span class="sym">' + esc(t.symbol) + '</span></div>';
             cardHtml += '<div class="chips"><span class="net">BSC</span><span class="badge u">ON-CHAIN SIGNAL</span>' +
               (t.radarStatus === "watchlist" ? '<span class="badge">LOW-LIQUIDITY WATCHLIST</span>' : '<span class="badge n">RADAR QUALIFIED</span>') + '</div>';
+            var level = String(t.activityLevel || "low").toUpperCase();
+            cardHtml += '<div class="chips"><span class="badge ' + (level === "HIGH" ? "n" : "u") + '">' + level + ' ACTIVITY</span>' +
+              '<span class="badge">HEURISTIC SCORE ' + Number(t.activityScore || 0) + '/100</span></div>';
             cardHtml += '<dl class="meta"><div><dt>Transfer events</dt><dd>' + Number(t.transferEvents).toLocaleString() + '</dd></div>';
             cardHtml += '<div><dt>Unique recipients</dt><dd>' + Number(t.uniqueRecipients).toLocaleString() + '</dd></div>';
+            cardHtml += '<div><dt>Repeat recipients</dt><dd>' + Number(t.repeatRecipients || 0).toLocaleString() + '</dd></div>';
+            cardHtml += '<div><dt>Top recipient share</dt><dd>' + Number(t.topRecipientSharePct || 0).toLocaleString() + '%</dd></div>';
+            cardHtml += '<div><dt>Large transfers</dt><dd>' + (t.largeTransferEvents === null ? "N/A" : Number(t.largeTransferEvents || 0).toLocaleString()) + '</dd></div>';
             cardHtml += '<div><dt>24h DEX volume</dt><dd>$' + Number(t.volume24h).toLocaleString() + '</dd></div>';
             cardHtml += '<div><dt>Liquidity</dt><dd>$' + Number(t.liquidityUsd || 0).toLocaleString() + '</dd></div>';
             cardHtml += '<div><dt>24h DEX transactions</dt><dd>' + Number(t.txns24h || 0).toLocaleString() + '</dd></div></dl>';
             cardHtml += '<div class="ca"><span class="mono">' + esc(sh(t.contract)) + '</span><button class="btn g" data-copy="' + esc(t.contract) + '">Copy</button></div>';
+            cardHtml += '<p class="note">Activity score is a simple on-chain heuristic, not proof of new investors, net accumulation or a Binance Alpha listing.</p>';
             if (t.contractChecks) {
               var cc = t.contractChecks;
               cardHtml += '<div class="note">Read-only contract checks (not an audit): bytecode ' + (cc.bytecodePresent ? 'present' : 'not confirmed') +
