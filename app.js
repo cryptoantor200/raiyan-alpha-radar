@@ -188,7 +188,11 @@
             cardHtml += '<div><dt>Repeat recipients</dt><dd>' + Number(t.repeatRecipients || 0).toLocaleString() + '</dd></div>';
             cardHtml += '<div><dt>Top recipient share</dt><dd>' + Number(t.topRecipientSharePct || 0).toLocaleString() + '%</dd></div>';
             cardHtml += '<div><dt>Large transfers</dt><dd>' + (t.largeTransferEvents === null ? "N/A" : Number(t.largeTransferEvents || 0).toLocaleString()) + '</dd></div>';
-            cardHtml += '<div><dt>24h DEX volume</dt><dd><span class="mono">' + esc(sh(t.contract)) + '</span><button class="btn g" data-copy="' + esc(t.contract) + '">Copy</button></div>';
+            cardHtml += '<div><dt>24h DEX volume</dt><dd>$' + Number(t.volume24h).toLocaleString() + '</dd></div>';
+            cardHtml += '<div><dt>Liquidity</dt><dd>$' + Number(t.liquidityUsd || 0).toLocaleString() + '</dd></div>';
+            cardHtml += '<div><dt>24h DEX transactions</dt><dd>' + Number(t.txns24h || 0).toLocaleString() + '</dd></div></dl>';
+            cardHtml += '<div class="ca"><span class="mono">' + esc(sh(t.contract)) + '</span><button class="btn g" data-copy="' + esc(t.contract) + '">Copy</button></div>';
+            cardHtml += '<p class="note">Activity score is a simple on-chain heuristic, not proof of new investors, net accumulation or a Binance Alpha listing.</p>';
             if (t.contractChecks) {
               var cc = t.contractChecks;
               cardHtml += '<div class="note">Read-only contract checks (not an audit): bytecode ' + (cc.bytecodePresent ? 'present' : 'not confirmed') +
