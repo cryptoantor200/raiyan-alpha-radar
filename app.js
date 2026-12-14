@@ -6,7 +6,8 @@
     loading: false, loaded: false, earlyLoading: false, earlyLoaded: false,
     earlyErr: "", earlyStale: "", earlyUpdatedAt: null, earlyScanned: 0, earlySources: [], earlyDiagnostics: null, walletLoaded: false, walletLoading: false, walletErr: "", walletFrom: 0, walletTo: 0,
     err: "", stale: "", updatedAt: null, baselineAt: null, firstRun: false,
-    contractInput: "", contractReview: null, contractReviewLoading: false, contractReviewError: "",\n    alphaFlowLoaded: false, alphaFlowLoading: false, alphaFlowError: "", alphaFlowFrom: 0, alphaFlowTo: 0, alphaFlowUpdatedAt: null, alphaFlowProxy: ""
+    contractInput: "", contractReview: null, contractReviewLoading: false, contractReviewError: "",
+    alphaFlowLoaded: false, alphaFlowLoading: false, alphaFlowError: "", alphaFlowFrom: 0, alphaFlowTo: 0, alphaFlowUpdatedAt: null, alphaFlowProxy: ""
   };
   var REFRESH_MS = 5 * 60 * 1000;
 
@@ -396,8 +397,10 @@
       history.replaceState(null, "", "#" + st.tab); draw();
       if (st.tab === "early") loadEarly();
       if (st.tab === "wallet") loadWallet();
+      if (st.tab === "alpha-flow") loadAlphaFlows();
     } else if (c.dataset.act === "contract-review") reviewContract();
-    else if (c.dataset.act === "early-refresh") loadEarly();\n    else if (c.dataset.act === "alpha-flow-refresh") loadAlphaFlows();
+    else if (c.dataset.act === "early-refresh") loadEarly();
+    else if (c.dataset.act === "alpha-flow-refresh") loadAlphaFlows();
     else if (c.dataset.act === "more") { st.limit += 60; draw(); }
     else if (c.dataset.act === "refresh" || c.id === "rf") load();
     else if (c.dataset.id) openT(c.dataset.id);
@@ -430,11 +433,13 @@
   load();
   if (st.tab === "early") loadEarly();
   if (st.tab === "wallet") loadWallet();
+  if (st.tab === "alpha-flow") loadAlphaFlows();
   setInterval(function () {
     if (!document.hidden) {
       load();
       if (st.tab === "early") loadEarly();
       if (st.tab === "wallet") loadWallet();
+      if (st.tab === "alpha-flow") loadAlphaFlows();
     }
   }, REFRESH_MS);
 })();
