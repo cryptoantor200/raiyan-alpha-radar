@@ -102,6 +102,7 @@ function createAlphaArrivalMonitor(options) {
       }
       let start = state.lastScannedBlock + 1;
       let found = 0;
+      let pausedForRpcHead = false;
       while (start <= head) {
         let end = Math.min(head, start + chunkBlocks - 1);
         let logs;
@@ -125,7 +126,7 @@ function createAlphaArrivalMonitor(options) {
             if (attempt === 2) throw error;
           }
         }
-        if (waitingForRpcHead) break;
+        if (waitingForRpcHead) { pausedForRpcHead = true; break; }
         if (!Array.isArray(logs)) throw new Error("BSC RPC returned invalid Transfer logs");
         for (const log of logs) {
           if (!log || !Array.isArray(log.topics) || log.topics.length < 3 || !/^0x[a-f0-9]{40}$/i.test(log.address || "")) continue;
@@ -168,7 +169,7 @@ function createAlphaArrivalMonitor(options) {
         save();
         start = end + 1;
       }
-      state.lastScannedBlock = Math.max(state.lastScannedBlock, head);
+      if (!pausedForRpcHead) state.lastScannedBlock = Math.max(state.lastScannedBlock, head);
       state.lastScanAt = new Date().toISOString();
       state.lastError = null;
       state.tokens = state.tokens.slice(0, maxTokens);
