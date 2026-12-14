@@ -26,6 +26,8 @@ jobs:
           node --check alpha-flow.js
           node --check owner-exchange-flow.js
           node --check token-proxy-history.js
+          node --check alpha-arrival-monitor.js
+          node --check test/alpha-arrival-monitor.test.js
           node --check test/early-detection.test.js
           node --check test/wallet-activity.test.js
           node --check test/alpha-flow.test.js
@@ -39,6 +41,8 @@ jobs:
         run: node test/owner-exchange-flow.test.js
       - name: Test historical Alpha proxy token scanner with mocked BSC RPC
         run: node test/token-proxy-history.test.js
+      - name: Test automatic Alpha token arrival monitor with mocked BSC RPC
+        run: node test/alpha-arrival-monitor.test.js
       - name: Test Early Detection with mocked upstream APIs
         run: node test/early-detection.test.js
       - name: Check required files
@@ -46,6 +50,7 @@ jobs:
           test -f index.html
           test -f style.css
           test -f package.json
+          test -f alpha-arrival-monitor.js
       - name: Smoke test local web server
         run: |
           PORT=4173 node server.js > /tmp/radar-server.log 2>&1 &
@@ -60,6 +65,7 @@ jobs:
           curl --fail --silent http://127.0.0.1:4173/app.js | grep -q 'loadAlphaFlows'
           curl --fail --silent http://127.0.0.1:4173/app.js | grep -q 'Alpha proxy flow'
           curl --fail --silent http://127.0.0.1:4173/app.js | grep -q 'token-proxy-history'
-          curl --fail --silent http://127.0.0.1:4173/ | grep -q 'Token History'
+          curl --fail --silent http://127.0.0.1:4173/ | grep -q 'Auto Arrival'
+          curl --fail --silent http://127.0.0.1:4173/app.js | grep -q 'loadAutoArrivals'
           curl --fail --silent http://127.0.0.1:4173/style.css | grep -q '.'
           node -e "fetch('http://127.0.0.1:4173/').then(r => { if (!r.ok || !r.headers.get('content-type').includes('text/html')) process.exit(1); console.log('Homepage route OK'); })"
