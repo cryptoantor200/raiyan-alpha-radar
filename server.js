@@ -3,6 +3,7 @@
 const http = require("http"), fs = require("fs"), path = require("path");
 const { scanWalletActivity } = require("./wallet-activity");
 const { scanAlphaProxyFlows } = require("./alpha-flow");
+const { scanOwnerExchangeFlows } = require("./owner-exchange-flow");
 const PORT = process.env.PORT || 3000;
 const SRC = "https://www.binance.com/bapi/defi/v1/public/wallet-direct/buw/wallet/cex/alpha/all/token/list";
 const TTL = 60 * 1000;
@@ -12,7 +13,7 @@ const WEEK = 7 * 24 * 3600 * 1000;
 const DATA_DIR = process.env.RADAR_DATA_DIR || path.join(__dirname, "data");
 const SEEN = path.join(DATA_DIR, "seen.json");
 const DEX_PROFILES = "https://api.dexscreener.com/token-profiles/latest/v1";
-let cache = null, inflight = null, earlyCache = null, earlyInflight = null, walletCache = null, walletInflight = null, alphaFlowCache = null, alphaFlowInflight = null, seenState = null;
+let cache = null, inflight = null, earlyCache = null, earlyInflight = null, walletCache = null, walletInflight = null, alphaFlowCache = null, alphaFlowInflight = null, ownerFlowCache = null, ownerFlowInflight = null, seenState = null;
 
 const loadSeen = () => {
   if (seenState) return seenState;
@@ -465,6 +466,29 @@ function getAlphaFlows() {
   return alphaFlowInflight;
 }
 
+function getOwnerExchangeFlows() {
+  if (ownerFlowCache && Date.now() - ownerFlowCache.at < 2 * 60 * 1000) return Promise.resolve(ownerFlowCache.payload);
+  if (!ownerFlowInflight) ownerFlowInflight = (async () => {
+    try {
+      const early = await getEarly();
+      if (!early || !Array.isArray(early.candidates)) throw new Error("Early Detection candidates unavailable");
+      const combined = early.candidates.map(item => ({ ...item, radarStatus: "qualified" }))
+        .concat((Array.isArray(early.watchlist) ? early.watchlist : []).map(item => ({ ...item, radarStatus: "watchlist" })));
+      const unique = Array.from(new Map(combined.map(item => [String(item.contract || "").toLowerCase(), item])).values())
+        .sort((a, b) => Number(b.volume24h || 0) - Number(a.volume24h || 0)).slice(0, 15);
+      const data = await scanOwnerExchangeFlows(unique, { maxTokens: 15, windowBlocks: 1200 });
+      data.radarTokensAvailable = combined.length;
+      data.results = data.results.map(result => {
+        const match = unique.find(item => String(item.contract).toLowerCase() === result.contract.toLowerCase());
+        return { ...result, radarStatus: match ? match.radarStatus : null, radarName: match ? match.name : result.name };
+      });
+      ownerFlowCache = { at: Date.now(), payload: data };
+      return data;
+    } finally { ownerFlowInflight = null; }
+  })();
+  return ownerFlowInflight;
+}
+
 function getAlpha() {
   if (cache && Date.now() - cache.at < TTL) return Promise.resolve(cache.payload);
   if (!inflight) inflight = (async () => {
@@ -508,6 +532,15 @@ http.createServer(async (req, res) => {
     try { const payload = await getWalletActivity(); res.writeHead(200, h); res.end(JSON.stringify(payload)); }
     catch (e) {
       if (walletCache) { res.writeHead(200, h); res.end(JSON.stringify({ ...walletCache.payload, stale: true, error: e.message })); }
+      else { res.writeHead(503, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
+    }
+    return;
+  }
+  if (url === "/api/owner-exchange-flows") {
+    const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
+    try { const payload = await getOwnerExchangeFlows(); res.writeHead(200, h); res.end(JSON.stringify(payload)); }
+    catch (e) {
+      if (ownerFlowCache) { res.writeHead(200, h); res.end(JSON.stringify({ ...ownerFlowCache.payload, stale: true, error: e.message })); }
       else { res.writeHead(503, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
     }
     return;
