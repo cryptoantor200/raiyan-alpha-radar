@@ -19,6 +19,17 @@ const mockFetch = async (url, options) => {
       { topics:[TRANSFER_TOPIC, pad("0x" + "6".repeat(40)), pad("0x0000000000000000000000000000000000000000")] }
     ] }));
   }
+  if (body.method === "eth_getCode") return new Response(JSON.stringify({ jsonrpc:"2.0", id:1, result:"0x6001600055" }));
+  if (body.method === "eth_getStorageAt") return new Response(JSON.stringify({ jsonrpc:"2.0", id:1, result:"0x" + "0".repeat(64) }));
+  if (body.method === "eth_call") {
+    const selector = body.params[0].data;
+    const values = {
+      "0x8da5cb5b": "0x" + "0".repeat(64),
+      "0x18160ddd": "0x" + BigInt(1000000).toString(16).padStart(64, "0"),
+      "0x313ce567": "0x" + BigInt(18).toString(16).padStart(64, "0")
+    };
+    return new Response(JSON.stringify({ jsonrpc:"2.0", id:1, result:values[selector] }));
+  }
   throw new Error("Unexpected method " + body.method);
 };
 (async () => {
@@ -27,7 +38,12 @@ const mockFetch = async (url, options) => {
   assert.equal(result.scanned, 1);
   assert.equal(result.results[0].transferEvents, 4);
   assert.equal(result.results[0].uniqueRecipients, 2);
+  assert.equal(result.results[0].contractChecks.bytecodePresent, true);
+  assert.equal(result.results[0].contractChecks.ownerStatus, "zero-address owner response");
+  assert.equal(result.results[0].contractChecks.decimals, 18);
+  assert.equal(result.results[0].contractChecks.totalSupplyRaw, "1000000");
+  assert.equal(result.results[0].contractChecks.proxyDetected, false);
   assert.equal(result.scanWindowBlocks, 500);
-  assert.deepEqual(calls, ["eth_blockNumber", "eth_getLogs"]);
+  assert.deepEqual(calls, ["eth_blockNumber", "eth_getLogs", "eth_getCode", "eth_call", "eth_call", "eth_call", "eth_getStorageAt"]);
   console.log("Wallet Activity tests passed: block range, ERC-20 Transfer topic, unique recipients, zero-address exclusion.");
 })().catch(error => { console.error(error); process.exit(1); });
