@@ -33,7 +33,7 @@ const mockFetch=async(_url,options)=>{
  assert.equal(out.results[0].transferCount,3);
  assert.equal(out.results[0].knownExchangeTransfers,2);
  assert.equal(out.events[0].exchange,"Binance");
- assert.equal(out.events[0].amount,"12.5");
+ assert.equal(out.events.find(e=>e.txHash==="0x"+"1".repeat(64)).amount,"12.5");
  assert.equal(out.events.find(e=>e.to==="0x"+"c".repeat(40)).destinationType,"owner-outgoing-unlabelled");
  assert.equal(out.events.find(e=>e.from===other).signalType,"TOKEN_TO_EXCHANGE");
  console.log("Owner-to-exchange flow tests passed.");
