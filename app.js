@@ -99,6 +99,12 @@
           html += '<div class="note">' + dg.feeds.map(function (f) {
             return '<div>' + esc(f.name) + ': ' + (f.status === 'ok' ? 'OK (' + f.count + ')' : 'ERROR — ' + esc(f.error || 'unknown error')) + '</div>';
           }).join('') + '</div>';
+          if (dg.market) {
+            var mk = dg.market, rc = mk.rejectionCounts || {};
+            html += '<div class="note"><b>Market filter:</b> ' + mk.pairsReturned + ' pairs · ' + mk.matchedBasePairs + ' base matches · ' + mk.passedMarketFilters + ' passed · ' + mk.rejectedContracts + ' rejected.</div>';
+            html += '<div class="note">No pair: ' + Number(rc.noMatchingBasePair || 0) + ' · Liquidity low: ' + Number(rc.liquidityBelowMinimum || 0) + ' · Volume low: ' + Number(rc.volumeBelowMinimum || 0) + ' · Transactions low: ' + Number(rc.transactionsBelowMinimum || 0) + ' · Age missing: ' + Number(rc.pairAgeMissing || 0) + ' · Over 30 days: ' + Number(rc.pairOlderThan30Days || 0) + '.</div>';
+            if (Array.isArray(mk.reviews)) html += '<div class="note"><b>Contract review:</b>' + mk.reviews.map(function (r) { return '<div>' + esc(sh(r.contract)) + ' — ' + (r.passed ? 'PASSED' : esc((r.reasons || []).join('; '))) + (r.bestPair ? ' · $' + Number(r.bestPair.liquidityUsd).toLocaleString() + ' liquidity · $' + Number(r.bestPair.volume24h).toLocaleString() + ' volume · ' + Number(r.bestPair.txns24h).toLocaleString() + ' txns' : '') + '</div>'; }).join('') + '</div>';
+          }
         }
         var candidates = st.candidates.filter(function (t) {
           return !st.term || (t.name + t.symbol + t.contract).toLowerCase().indexOf(st.term.toLowerCase()) > -1;

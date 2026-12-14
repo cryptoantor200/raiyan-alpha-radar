@@ -99,6 +99,12 @@ function request(pathname) {
   assert.equal(result.diagnostics.excludedAlphaContracts, 1);
   assert.equal(result.diagnostics.uniqueCandidates, 3);
   assert.deepEqual(result.diagnostics.feeds.map(x => x.status), ["ok", "ok", "ok", "ok"]);
+  assert.equal(result.diagnostics.market.pairsReturned, 4);
+  assert.equal(result.diagnostics.market.matchedBasePairs, 3);
+  assert.equal(result.diagnostics.market.passedMarketFilters, 2);
+  assert.equal(result.diagnostics.market.rejectedContracts, 1);
+  assert.equal(result.diagnostics.market.rejectionCounts.noMatchingBasePair, 1);
+  assert.equal(result.diagnostics.market.reviews.find(x => x.contract === quoteCandidate).reasons[0], "No matching BSC pair with this token as the base token");
   assert.equal(result.candidates[0].contract, candidateAddress);
   assert.equal(result.candidates[0].priceUsd, "0.25");
   assert.equal(result.candidates[0].volume24h, 12000);

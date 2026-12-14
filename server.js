@@ -127,42 +127,103 @@ async function fetchEarly() {
   if (!Array.isArray(pairs)) throw new Error("Unexpected DEX Screener market response");
   const byAddress = new Map(unique.map(p => [p.tokenAddress.toLowerCase(), p]));
   const now = Date.now(), found = [];
+  const reviews = new Map(unique.map(p => [p.tokenAddress.toLowerCase(), {
+    contract: p.tokenAddress,
+    profile: String(p.description || p.tokenAddress.slice(0, 10)),
+    matchingPairs: 0,
+    bestPair: null,
+    passed: false,
+    reasons: []
+  }]));
+  const rejectionCounts = {
+    noMatchingBasePair: 0,
+    liquidityBelowMinimum: 0,
+    volumeBelowMinimum: 0,
+    transactionsBelowMinimum: 0,
+    pairAgeMissing: 0,
+    pairOlderThan30Days: 0
+  };
+  let matchedBasePairs = 0;
   for (const pair of pairs) {
     if (!pair || String(pair.chainId).toLowerCase() !== "bsc") continue;
-    const base = pair.baseToken || {}, quote = pair.quoteToken || {};
-    const baseAddr = String(base.address || "").toLowerCase(), quoteAddr = String(quote.address || "").toLowerCase();
-    // DEX Screener's priceUsd is the BASE token price. Only accept a
-    // candidate when it is the base token; otherwise the displayed price
-    // would belong to the unrelated base asset.
+    const base = pair.baseToken || {};
+    const baseAddr = String(base.address || "").toLowerCase();
     const addr = byAddress.has(baseAddr) ? baseAddr : "";
+    // Only accept a candidate when it is the base token; DEX Screener's
+    // priceUsd is the BASE token price, not the quote token price.
     if (!addr || alpha.has(addr)) continue;
-    const profile = byAddress.get(addr), token = base;
+    matchedBasePairs++;
+    const review = reviews.get(addr);
+    review.matchingPairs++;
     const liquidity = Number(pair.liquidity && pair.liquidity.usd || 0);
     const volume = Number(pair.volume && pair.volume.h24 || 0);
     const tx = pair.txns && pair.txns.h24 || {};
     const txns = Number(tx.buys || 0) + Number(tx.sells || 0);
     const created = Number(pair.pairCreatedAt || 0);
     const ageHours = created ? (now - created) / 3600000 : null;
-    if (liquidity < 10000 || volume < 5000 || txns < 30 || ageHours === null || ageHours < 0 || ageHours > 30 * 24) continue;
+    const reasons = [];
+    if (liquidity < 10000) reasons.push("Liquidity below $10k");
+    if (volume < 5000) reasons.push("24h volume below $5k");
+    if (txns < 30) reasons.push("24h transactions below 30");
+    if (ageHours === null || !Number.isFinite(ageHours)) reasons.push("Pair age unavailable");
+    else if (ageHours < 0 || ageHours > 30 * 24) reasons.push("Pair older than 30 days");
     const candidate = {
-      name: String(token.name || profile.description || "Unknown token"),
-      symbol: String(token.symbol || ""),
-      contract: profile.tokenAddress,
-      icon: typeof profile.icon === "string" && profile.icon.startsWith("https://") ? profile.icon : null,
+      name: String(base.name || review.profile || "Unknown token"),
+      symbol: String(base.symbol || ""),
+      contract: byAddress.get(addr).tokenAddress,
+      icon: typeof byAddress.get(addr).icon === "string" && byAddress.get(addr).icon.startsWith("https://") ? byAddress.get(addr).icon : null,
       priceUsd: pair.priceUsd ? String(pair.priceUsd) : null,
       liquidityUsd: Math.round(liquidity),
       volume24h: Math.round(volume),
       txns24h: txns,
-      ageHours: Math.round(ageHours * 10) / 10,
+      ageHours: ageHours === null ? null : Math.round(ageHours * 10) / 10,
       dex: String(pair.dexId || "BSC DEX"),
       pairUrl: typeof pair.url === "string" && pair.url.startsWith("https://") ? pair.url : null,
-      profileUrl: typeof profile.url === "string" && profile.url.startsWith("https://") ? profile.url : null
+      profileUrl: typeof byAddress.get(addr).url === "string" && byAddress.get(addr).url.startsWith("https://") ? byAddress.get(addr).url : null
     };
+    if (!review.bestPair || candidate.volume24h > review.bestPair.volume24h) {
+      review.bestPair = {
+        liquidityUsd: candidate.liquidityUsd,
+        volume24h: candidate.volume24h,
+        txns24h: candidate.txns24h,
+        ageHours: candidate.ageHours,
+        reasons
+      };
+    }
+    if (reasons.length) continue;
+    review.passed = true;
     const previous = found.findIndex(x => x.contract.toLowerCase() === addr);
     if (previous === -1) found.push(candidate);
     else if (candidate.volume24h > found[previous].volume24h) found[previous] = candidate;
   }
+  for (const review of reviews.values()) {
+    if (!review.matchingPairs) {
+      rejectionCounts.noMatchingBasePair++;
+      review.reasons = ["No matching BSC pair with this token as the base token"];
+      continue;
+    }
+    if (review.passed) {
+      review.reasons = [];
+      continue;
+    }
+    review.reasons = review.bestPair ? review.bestPair.reasons : ["No eligible pair"];
+    for (const reason of review.reasons) {
+      if (reason === "Liquidity below $10k") rejectionCounts.liquidityBelowMinimum++;
+      else if (reason === "24h volume below $5k") rejectionCounts.volumeBelowMinimum++;
+      else if (reason === "24h transactions below 30") rejectionCounts.transactionsBelowMinimum++;
+      else if (reason === "Pair age unavailable") rejectionCounts.pairAgeMissing++;
+      else if (reason === "Pair older than 30 days") rejectionCounts.pairOlderThan30Days++;
+    }
+  }
   found.sort((a, b) => b.volume24h - a.volume24h);
+  diagnostics.market = {
+    pairsReturned: pairs.length,
+    matchedBasePairs,
+    passedMarketFilters: found.length,
+    rejectedContracts: Array.from(reviews.values()).filter(r => !r.passed).length,
+    rejectionCounts,
+    reviews: Array.from(reviews.values())
+  };
   return { candidates: found.slice(0, 30), scanned: unique.length, sources, diagnostics };
 }
 
