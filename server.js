@@ -151,7 +151,7 @@ async function fetchEarly() {
     else if (candidate.volume24h > found[previous].volume24h) found[previous] = candidate;
   }
   found.sort((a, b) => b.volume24h - a.volume24h);
-  return { candidates: found.slice(0, 30), scanned: unique.length };
+  return { candidates: found.slice(0, 30), scanned: unique.length, sources };
 }
 
 function getEarly() {
