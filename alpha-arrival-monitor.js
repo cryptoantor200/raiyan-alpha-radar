@@ -115,7 +115,7 @@ function createAlphaArrivalMonitor(options) {
             }]);
             break;
           } catch (error) {
-            const match = /head\\s+(\\d+)/i.exec(error.message || "");
+            const match = /head\s+(\d+)/i.exec(error.message || "");
             if (!match) throw error;
             const rpcHead = Number(match[1]);
             if (!Number.isSafeInteger(rpcHead) || rpcHead < start) {
