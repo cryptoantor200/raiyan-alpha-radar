@@ -182,7 +182,7 @@
               (t.radarStatus === "watchlist" ? '<span class="badge">LOW-LIQUIDITY WATCHLIST</span>' : '<span class="badge n">RADAR QUALIFIED</span>') + '</div>';
             var level = String(t.activityLevel || "low").toUpperCase();
             cardHtml += '<div class="chips"><span class="badge ' + (level === "HIGH" ? "n" : "u") + '">' + level + ' ACTIVITY</span>' +
-              '<span class="badge">HEURISTIC SCORE ' + Number(t.activityScore || 0) + '/100</span></div>';
+              '<span class="badge">HEURISTIC SCORE ' + Math.min(100, Math.max(0, Number(t.activityScore) || 0)) + '/100</span></div>';
             cardHtml += '<dl class="meta"><div><dt>Transfer events</dt><dd>' + Number(t.transferEvents).toLocaleString() + '</dd></div>';
             cardHtml += '<div><dt>Unique recipients</dt><dd>' + Number(t.uniqueRecipients).toLocaleString() + '</dd></div>';
             cardHtml += '<div><dt>Repeat recipients</dt><dd>' + Number(t.repeatRecipients || 0).toLocaleString() + '</dd></div>';
