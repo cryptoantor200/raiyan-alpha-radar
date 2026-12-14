@@ -391,7 +391,7 @@ http.createServer(async (req, res) => {
   if (req.method !== "GET") { res.writeHead(405, SEC); return res.end(); }
   if (url === "/api/early") {
     const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
-    try { res.writeHead(200, h); res.end(JSON.stringify(await getEarly())); }
+    try { const payload = await getEarly(); res.writeHead(200, h); res.end(JSON.stringify(payload)); }
     catch (e) {
       if (earlyCache) { res.writeHead(200, h); res.end(JSON.stringify({ ...earlyCache.payload, stale: true, error: e.message })); }
       else { res.writeHead(502, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
@@ -405,13 +405,13 @@ http.createServer(async (req, res) => {
       res.writeHead(400, h); res.end(JSON.stringify({ ok: false, error: "Enter a valid 42-character BSC contract address" }));
       return;
     }
-    try { res.writeHead(200, h); res.end(JSON.stringify(await reviewBscContract(address))); }
+    try { const payload = await reviewBscContract(address); res.writeHead(200, h); res.end(JSON.stringify(payload)); }
     catch (e) { res.writeHead(502, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
     return;
   }
   if (url === "/api/wallet-activity") {
     const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
-    try { res.writeHead(200, h); res.end(JSON.stringify(await getWalletActivity())); }
+    try { const payload = await getWalletActivity(); res.writeHead(200, h); res.end(JSON.stringify(payload)); }
     catch (e) {
       if (walletCache) { res.writeHead(200, h); res.end(JSON.stringify({ ...walletCache.payload, stale: true, error: e.message })); }
       else { res.writeHead(503, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
@@ -420,7 +420,7 @@ http.createServer(async (req, res) => {
   }
   if (url === "/api/alpha") {
     const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
-    try { res.writeHead(200, h); res.end(JSON.stringify(await getAlpha())); }
+    try { const payload = await getAlpha(); res.writeHead(200, h); res.end(JSON.stringify(payload)); }
     catch (e) {
       if (cache) { res.writeHead(200, h); res.end(JSON.stringify({ ...cache.payload, stale: true, error: e.message })); }
       else { res.writeHead(502, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
