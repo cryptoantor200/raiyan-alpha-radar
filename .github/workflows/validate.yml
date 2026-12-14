@@ -22,7 +22,10 @@ jobs:
         run: |
           node --check server.js
           node --check app.js
+          node --check wallet-activity.js
           node --check test/early-detection.test.js
+      - name: Test Wallet Activity scanner with mocked BSC RPC
+        run: node test/wallet-activity.test.js
       - name: Test Early Detection with mocked upstream APIs
         run: node test/early-detection.test.js
       - name: Check required files
