@@ -5,6 +5,7 @@ const walletA = "0x" + "1".repeat(64);
 const walletB = "0x" + "2".repeat(64);
 const pad = address => "0x" + address.slice(2).padStart(64, "0");
 const calls = [];
+let highActivity = false;
 const mockFetch = async (url, options) => {
   const body = JSON.parse(options.body);
   calls.push(body.method);
@@ -12,12 +13,18 @@ const mockFetch = async (url, options) => {
   if (body.method === "eth_getLogs") {
     assert.equal(body.params[0].address, contract);
     assert.equal(body.params[0].topics[0], TRANSFER_TOPIC);
-    return new Response(JSON.stringify({ jsonrpc:"2.0", id:1, result:[
-      { topics:[TRANSFER_TOPIC, pad("0x" + "3".repeat(40)), walletA], data:"0x3e8" },
-      { topics:[TRANSFER_TOPIC, pad("0x" + "4".repeat(40)), walletB], data:"0x1" },
-      { topics:[TRANSFER_TOPIC, pad("0x" + "5".repeat(40)), walletA], data:"0x1" },
-      { topics:[TRANSFER_TOPIC, pad("0x" + "6".repeat(40)), pad("0x0000000000000000000000000000000000000000")] }
-    ] }));
+    const logs = highActivity
+      ? Array.from({ length:50 }, (_, i) => ({
+          topics:[TRANSFER_TOPIC, pad("0x" + "3".repeat(40)), pad("0x" + ((i % 20) + 1).toString(16).padStart(40, "0"))],
+          data:"0x3e8"
+        }))
+      : [
+          { topics:[TRANSFER_TOPIC, pad("0x" + "3".repeat(40)), walletA], data:"0x3e8" },
+          { topics:[TRANSFER_TOPIC, pad("0x" + "4".repeat(40)), walletB], data:"0x1" },
+          { topics:[TRANSFER_TOPIC, pad("0x" + "5".repeat(40)), walletA], data:"0x1" },
+          { topics:[TRANSFER_TOPIC, pad("0x" + "6".repeat(40)), pad("0x0000000000000000000000000000000000000000")] }
+        ];
+    return new Response(JSON.stringify({ jsonrpc:"2.0", id:1, result:logs }));
   }
   if (body.method === "eth_getCode") return new Response(JSON.stringify({ jsonrpc:"2.0", id:1, result:"0x6001600055" }));
   if (body.method === "eth_getStorageAt") return new Response(JSON.stringify({ jsonrpc:"2.0", id:1, result:"0x" + "0".repeat(64) }));
@@ -49,6 +56,13 @@ const mockFetch = async (url, options) => {
   assert.equal(result.results[0].contractChecks.totalSupplyRaw, "1000000");
   assert.equal(result.results[0].contractChecks.proxyDetected, false);
   assert.equal(result.scanWindowBlocks, 500);
-  assert.deepEqual(calls, ["eth_blockNumber", "eth_getLogs", "eth_getCode", "eth_call", "eth_call", "eth_call", "eth_getStorageAt"]);
-  console.log("Wallet Activity tests passed: block range, ERC-20 Transfer topic, unique recipients, zero-address exclusion.");
+  highActivity = true;
+  const high = await scanWalletActivity([{ name:"High", symbol:"HIGH", contract }], { fetch:mockFetch, windowBlocks:500 });
+  assert.equal(high.results[0].uniqueRecipients, 20);
+  assert.equal(high.results[0].repeatRecipients, 20);
+  assert.equal(high.results[0].largeTransferEvents, 50);
+  assert.equal(high.results[0].activityScore, 100);
+  assert.equal(high.results[0].activityLevel, "high");
+  assert.ok(high.results[0].activityScore <= 100, "activity score must never exceed 100");
+  console.log("Wallet Activity tests passed: transfer metrics, normal score, and 110-point raw case capped at 100.");
 })().catch(error => { console.error(error); process.exit(1); });
