@@ -7,7 +7,8 @@
     earlyErr: "", earlyStale: "", earlyUpdatedAt: null, earlyScanned: 0, earlySources: [], earlyDiagnostics: null, walletLoaded: false, walletLoading: false, walletErr: "", walletFrom: 0, walletTo: 0,
     err: "", stale: "", updatedAt: null, baselineAt: null, firstRun: false,
     contractInput: "", contractReview: null, contractReviewLoading: false, contractReviewError: "",
-    alphaFlowLoaded: false, alphaFlowLoading: false, alphaFlowError: "", alphaFlowFrom: 0, alphaFlowTo: 0, alphaFlowUpdatedAt: null, alphaFlowProxy: "",\n    ownerExchangeLoaded: false, ownerExchangeLoading: false, ownerExchangeError: "", ownerExchangeFrom: 0, ownerExchangeTo: 0, ownerExchangeUpdatedAt: null, ownerExchangeWallets: []
+    alphaFlowLoaded: false, alphaFlowLoading: false, alphaFlowError: "", alphaFlowFrom: 0, alphaFlowTo: 0, alphaFlowUpdatedAt: null, alphaFlowProxy: "",
+    ownerExchangeLoaded: false, ownerExchangeLoading: false, ownerExchangeError: "", ownerExchangeFrom: 0, ownerExchangeTo: 0, ownerExchangeUpdatedAt: null, ownerExchangeWallets: []
   };
   var REFRESH_MS = 5 * 60 * 1000;
 
