@@ -6,6 +6,7 @@ const path = require("node:path");
 const alphaAddress = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const candidateAddress = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const quoteCandidate = "0xcccccccccccccccccccccccccccccccccccccccc";
+const boostedCandidate = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const wbnbAddress = "0xdddddddddddddddddddddddddddddddddddddddd";
 const dataDir = path.join("/tmp", "raiyan-radar-test-" + process.pid);
 process.env.RADAR_DATA_DIR = dataDir;
@@ -30,6 +31,10 @@ global.fetch = async url => {
       { chainId: "bsc", tokenAddress: quoteCandidate, description: "Quote-side token" }
     ]);
   }
+  if (url.includes("/token-boosts/latest/v1")) {
+    return json([{ chainId: "bsc", tokenAddress: boostedCandidate, description: "Boosted candidate", url: "https://dexscreener.com/bsc/boosted" }]);
+  }
+  if (url.includes("/token-boosts/top/v1") || url.includes("/community-takeovers/latest/v1")) return json([]);
   if (url.includes("/tokens/v1/bsc/")) {
     const recent = Date.now() - 60 * 60 * 1000;
     return json([
@@ -86,8 +91,8 @@ function request(pathname) {
   assert.equal(result.candidates[0].volume24h, 12000);
   assert.equal(result.candidates[0].dex, "pancakeswap");
   assert.ok(!result.candidates.some(x => x.contract === alphaAddress));
-  assert.ok(!result.candidates.some(x => x.contract === quoteCandidate));
-  console.log("Early Detection integration checks passed: Alpha exclusion, quote-side rejection, thresholds, and highest-volume pair selection.");
+  assert.ok(!result.candidates.some(x => x.contract === quoteCandidate));\n  assert.ok(result.candidates.some(x => x.contract === boostedCandidate));
+  console.log("Early Detection integration checks passed: multi-feed discovery, Alpha exclusion, quote-side rejection, thresholds, and pair selection.");
   fs.rmSync(dataDir, { recursive: true, force: true });
   process.exit(0);
 })().catch(error => {
