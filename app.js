@@ -144,8 +144,8 @@
           ' withdrawals · ' + st.alphaFlows.length + ' token contracts.</p>';
         if (!st.alphaFlows.length) html += '<div class="empty">No Alpha proxy token transfers found in this recent block window.</div>';
         else html += '<div class="list">' + st.alphaFlows.map(function (f) {
-          var status = f.alphaListed ? '<span class="badge n">MATCHED IN ALPHA LIST</span>' :
-            '<span class="badge u">NOT MATCHED IN CURRENT ALPHA FEED</span>';
+          var status = !st.alphaFlowAlphaListAvailable ? '<span class="badge u">ALPHA LIST CHECK UNAVAILABLE</span>' :
+            (f.alphaListed ? '<span class="badge n">MATCHED IN ALPHA LIST</span>' : '<span class="badge u">NOT MATCHED IN CURRENT ALPHA FEED</span>');
           var amount = function (v, raw) { return v === null || v === undefined ? esc(raw) + ' raw units' : esc(v); };
           var events = (f.events || []).slice(0, 6).map(function (ev) {
             var side = ev.direction === 'deposit' ? 'WALLET → ALPHA PROXY' : 'ALPHA PROXY → WALLET';
