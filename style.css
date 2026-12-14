@@ -72,7 +72,7 @@ header small{color:var(--mut);display:block;font-size:12.5px}
 @keyframes pulse{50%{transform:scale(1.08);opacity:.7}}
 @media(prefers-reduced-motion:reduce){.card,.hero:after{animation:none!important}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-.tabs{grid-template-columns:repeat(3,1fr)}.tab{font-size:13px;padding:10px 4px}.tab span{font-size:11px}
+.tabs{grid-template-columns:repeat(4,1fr)}.tab{font-size:13px;padding:10px 4px}.tab span{font-size:11px}
 .bar2{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;color:var(--mut);font-size:12.5px}
 .av{overflow:hidden}.av img{width:100%;height:100%;object-fit:cover}.av:has(img){background:#1d1d1f}
 .badge.n{background:var(--y);color:#000;border:1px solid var(--y)}
