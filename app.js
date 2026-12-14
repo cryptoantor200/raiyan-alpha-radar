@@ -89,7 +89,7 @@
       } else {
         if (st.earlyStale) html += '<div class="warn">Showing last successful candidate data. Latest refresh failed: ' + esc(st.earlyStale) + '</div>';
         var dg = st.earlyDiagnostics;
-        html += '<p class="note">Source: DEX Screener public API · ' + st.earlyScanned +
+        html += '<p class="note">Source: DEX Screener + GeckoTerminal public APIs · ' + st.earlyScanned +
           ' unique BSC contracts checked · Active feeds: ' + (st.earlySources.length ? st.earlySources.join(', ') : 'none returned tokens') + ' · ' + (st.earlyUpdatedAt ? 'Updated ' + fd(Date.parse(st.earlyUpdatedAt)) : 'Not updated') +
           '. Filters: liquidity ≥ $10k, 24h volume ≥ $5k, ≥30 transactions, pair age ≤30 days.</p>';
         if (dg) {
