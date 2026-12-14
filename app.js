@@ -2,12 +2,13 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var st = {
-    tokens: [], candidates: [], watchlist: [], walletResults: [], alphaFlows: [], tab: "alpha", term: "", limit: 60,
+    tokens: [], candidates: [], watchlist: [], walletResults: [], alphaFlows: [], ownerExchangeResults: [], ownerExchangeEvents: [], tab: "alpha", term: "", limit: 60,
     loading: false, loaded: false, earlyLoading: false, earlyLoaded: false,
     earlyErr: "", earlyStale: "", earlyUpdatedAt: null, earlyScanned: 0, earlySources: [], earlyDiagnostics: null, walletLoaded: false, walletLoading: false, walletErr: "", walletFrom: 0, walletTo: 0,
     err: "", stale: "", updatedAt: null, baselineAt: null, firstRun: false,
     contractInput: "", contractReview: null, contractReviewLoading: false, contractReviewError: "",
-    alphaFlowLoaded: false, alphaFlowLoading: false, alphaFlowError: "", alphaFlowFrom: 0, alphaFlowTo: 0, alphaFlowUpdatedAt: null, alphaFlowProxy: ""
+    alphaFlowLoaded: false, alphaFlowLoading: false, alphaFlowError: "", alphaFlowFrom: 0, alphaFlowTo: 0, alphaFlowUpdatedAt: null, alphaFlowProxy: "",
+    ownerExchangeLoaded: false, ownerExchangeLoading: false, ownerExchangeError: "", ownerExchangeFrom: 0, ownerExchangeTo: 0, ownerExchangeUpdatedAt: null, ownerExchangeWallets: []
   };
   var REFRESH_MS = 5 * 60 * 1000;
 
@@ -128,7 +129,41 @@
     });
 
     var html = "";
-    if (st.tab === "alpha-flow") {
+    if (st.tab === "owner-exchange") {
+      html = '<div class="warn"><b>Owner → Exchange transfer monitor · BSC.</b> Scans owner() wallet outgoing BEP-20 transfers from current Early Detection candidates and compares destinations with a partial list of public exchange-labelled wallets. This is an on-chain clue, not proof of a listing.</div>';
+      html += '<p class="note">BSC blocks ' + Number(st.ownerExchangeFrom).toLocaleString() + '–' + Number(st.ownerExchangeTo).toLocaleString() +
+        (st.ownerExchangeUpdatedAt ? ' · Updated ' + fd(Date.parse(st.ownerExchangeUpdatedAt)) : '') + '</p>';
+      html += '<button class="btn" data-act="owner-exchange-refresh" ' + (st.ownerExchangeLoading ? 'disabled' : '') + '>' +
+        (st.ownerExchangeLoading ? 'Scanning…' : 'Refresh owner transfers') + '</button>';
+      if (st.ownerExchangeError && !st.ownerExchangeLoaded) html += '<div class="err">' + esc(st.ownerExchangeError) + '</div>';
+      else if (!st.ownerExchangeLoaded) html += '<div class="list"><div class="skel"></div></div>';
+      else {
+        if (st.ownerExchangeStale) html += '<div class="warn">' + esc(st.ownerExchangeStale) + '</div>';
+        var exchangeEvents = st.ownerExchangeEvents || [];
+        html += '<p class="note">' + st.ownerExchangeResults.length + ' token contracts scanned · ' +
+          exchangeEvents.filter(function (e) { return !!e.exchange; }).length + ' transfers to known exchange wallets · ' +
+          exchangeEvents.length + ' owner outgoing transfers total.</p>';
+        if (!exchangeEvents.length) html += '<div class="empty">No owner outgoing token transfers found in the recent scan window. Owner() may be unavailable for some tokens.</div>';
+        else html += '<div class="list">' + exchangeEvents.map(function (e) {
+          var parent = st.ownerExchangeResults.find(function (r) { return r.contract.toLowerCase() === e.contract.toLowerCase(); }) || {};
+          var destination = e.exchange ? '<span class="badge n">' + esc(e.exchange) + ' · ' + esc(e.exchangeLabel) + '</span>' :
+            '<span class="badge u">DESTINATION NOT LABELLED</span>';
+          return '<article class="card"><div class="nm">' + esc(parent.radarName || parent.name || parent.symbol || 'Unknown token') +
+            (parent.symbol ? ' <span class="sym">' + esc(parent.symbol) + '</span>' : '') + '</div><div class="chips">' +
+            destination + '<span class="badge">BSC</span></div><div class="ca"><span class="mono">' + esc(e.contract) +
+            '</span><button class="btn g" data-copy="' + esc(e.contract) + '">Copy</button></div>' +
+            '<dl class="meta"><div><dt>Amount</dt><dd>' + (e.amount === null ? esc(e.rawAmount) + ' raw units' : esc(e.amount)) +
+            '</dd></div><div><dt>From token owner()</dt><dd class="mono">' + esc(sh(e.from)) + '</dd></div>' +
+            '<div><dt>Destination</dt><dd class="mono">' + esc(sh(e.to)) + '</dd></div><div><dt>Block</dt><dd>' +
+            Number(e.blockNumber).toLocaleString() + '</dd></div></dl>' +
+            (e.txHash ? '<p class="note"><a class="lk" href="https://bscscan.com/tx/' + esc(e.txHash) + '" target="_blank" rel="noopener noreferrer">View BscScan transaction</a></p>' : '') +
+            '</article>';
+        }).join('') + '</div>';
+        html += '<p class="note">Exchange labels are a small, manually maintained sample of BscScan-tagged BSC wallets (Binance, KuCoin, Bitget). Many exchange deposit wallets are unique per user or not in this list. Owner() may identify a contract admin rather than the project founder; renounced, custom, or proxy ownership can prevent detection. No transfer in this scan does not mean no exchange activity.</p>';
+        html += '<details class="note"><summary>Known exchange wallet labels used (' + st.ownerExchangeWallets.length + ')</summary>' +
+          st.ownerExchangeWallets.map(function (w) { return '<div>' + esc(w.exchange) + ' · ' + esc(w.label) + ' · <span class="mono">' + esc(w.address) + '</span></div>'; }).join('') + '</details>';
+      }
+    } else if (st.tab === "alpha-flow") {
       html = '<div class="warn"><b>Binance Alpha proxy flow monitor · BSC only.</b> This tracks proxy-emitted deposit events for tokens moved into Binance Alpha. It is not a new listing announcement or proof of a future listing.</div>';
       html += '<p class="note">Proxy: <span class="mono">' + esc(st.alphaFlowProxy || "0x73d8bd54f7cf5fab43fe4ef40a62d390644946db") + '</span> · BSC blocks ' +
         Number(st.alphaFlowFrom).toLocaleString() + '–' + Number(st.alphaFlowTo).toLocaleString() +
@@ -330,6 +365,23 @@
       .then(function () { clearTimeout(timeout); st.alphaFlowLoading = false; draw(); });
   }
 
+  function loadOwnerExchangeFlows() {
+    if (st.ownerExchangeLoading) return;
+    st.ownerExchangeLoading = true; st.ownerExchangeError = ""; draw();
+    var ctl = new AbortController(), timeout = setTimeout(function () { ctl.abort(); }, 45000);
+    fetch("/api/owner-exchange-flows", { signal: ctl.signal, cache: "no-store", headers: { Accept: "application/json" } })
+      .then(function (r) { return r.json().catch(function () { return { ok:false, error:"Unreadable response (HTTP " + r.status + ")" }; }); })
+      .then(function (j) {
+        if (!j.ok || !Array.isArray(j.results)) throw new Error(j.error || "Owner exchange scan unavailable");
+        st.ownerExchangeResults = j.results; st.ownerExchangeEvents = j.events || [];
+        st.ownerExchangeFrom = j.fromBlock || 0; st.ownerExchangeTo = j.toBlock || 0;
+        st.ownerExchangeUpdatedAt = j.updatedAt || null; st.ownerExchangeWallets = j.exchangeWallets || [];
+        st.ownerExchangeLoaded = true; st.ownerExchangeStale = j.stale ? (j.error || "latest scan failed") : "";
+      })
+      .catch(function (e) { st.ownerExchangeError = e.name === "AbortError" ? "Owner transfer scan timed out." : e.message; })
+      .then(function () { clearTimeout(timeout); st.ownerExchangeLoading = false; draw(); });
+  }
+
   function loadEarly() {
     if (st.earlyLoading) return;
     st.earlyLoading = true; st.earlyErr = ""; draw();
@@ -395,9 +447,11 @@
       if (st.tab === "early") loadEarly();
       if (st.tab === "wallet") loadWallet();
       if (st.tab === "alpha-flow") loadAlphaFlows();
+      if (st.tab === "owner-exchange") loadOwnerExchangeFlows();
     } else if (c.dataset.act === "contract-review") reviewContract();
     else if (c.dataset.act === "early-refresh") loadEarly();
     else if (c.dataset.act === "alpha-flow-refresh") loadAlphaFlows();
+    else if (c.dataset.act === "owner-exchange-refresh") loadOwnerExchangeFlows();
     else if (c.dataset.act === "more") { st.limit += 60; draw(); }
     else if (c.dataset.act === "refresh" || c.id === "rf") load();
     else if (c.dataset.id) openT(c.dataset.id);
@@ -425,18 +479,20 @@
   $("q").addEventListener("input", function (e) { st.term = e.target.value.trim(); st.limit = 60; draw(); });
 
   var initialTab = location.hash.slice(1);
-  if (initialTab === "new" || initialTab === "early" || initialTab === "wallet" || initialTab === "alpha-flow") st.tab = initialTab;
+  if (initialTab === "new" || initialTab === "early" || initialTab === "wallet" || initialTab === "alpha-flow" || initialTab === "owner-exchange") st.tab = initialTab;
   draw();
   load();
   if (st.tab === "early") loadEarly();
   if (st.tab === "wallet") loadWallet();
   if (st.tab === "alpha-flow") loadAlphaFlows();
+  if (st.tab === "owner-exchange") loadOwnerExchangeFlows();
   setInterval(function () {
     if (!document.hidden) {
       load();
       if (st.tab === "early") loadEarly();
       if (st.tab === "wallet") loadWallet();
       if (st.tab === "alpha-flow") loadAlphaFlows();
+      if (st.tab === "owner-exchange") loadOwnerExchangeFlows();
     }
   }, REFRESH_MS);
 })();
