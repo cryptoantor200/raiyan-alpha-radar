@@ -276,7 +276,7 @@ function getEarly() {
   if (!earlyInflight) earlyInflight = (async () => {
     try {
       const data = await fetchEarly(), now = Date.now();
-      earlyCache = { at: now, payload: { ok: true, source: "DEX Screener public API", updatedAt: new Date(now).toISOString(), scanned: data.scanned, sources: data.sources || [], diagnostics: data.diagnostics || null, count: data.candidates.length, candidates: data.candidates, watchlist: data.watchlist || [] } };
+      earlyCache = { at: now, payload: { ok: true, source: "DEX Screener + GeckoTerminal public APIs", updatedAt: new Date(now).toISOString(), scanned: data.scanned, sources: data.sources || [], diagnostics: data.diagnostics || null, count: data.candidates.length, candidates: data.candidates, watchlist: data.watchlist || [] } };
       return earlyCache.payload;
     } finally { earlyInflight = null; }
   })();
