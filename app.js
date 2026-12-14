@@ -8,7 +8,7 @@
     err: "", stale: "", updatedAt: null, baselineAt: null, firstRun: false,
     contractInput: "", contractReview: null, contractReviewLoading: false, contractReviewError: "",
     alphaFlowLoaded: false, alphaFlowLoading: false, alphaFlowError: "", alphaFlowFrom: 0, alphaFlowTo: 0, alphaFlowUpdatedAt: null, alphaFlowProxy: "",
-    ownerExchangeLoaded: false, ownerExchangeLoading: false, ownerExchangeError: "", ownerExchangeFrom: 0, ownerExchangeTo: 0, ownerExchangeUpdatedAt: null, ownerExchangeWallets: []
+    ownerExchangeLoaded: false, ownerExchangeLoading: false, ownerExchangeError: "", ownerExchangeFrom: 0, ownerExchangeTo: 0, ownerExchangeUpdatedAt: null, ownerExchangeWallets: [],\n    tokenHistoryContract: "", tokenHistoryFromBlock: "", tokenHistory: null, tokenHistoryLoading: false, tokenHistoryError: ""
   };
   var REFRESH_MS = 5 * 60 * 1000;
 
@@ -215,6 +215,24 @@
         }).join('') + '</div>';
         html += '<p class="note">Binance’s public FAQ says Alpha accounts have no standalone deposit address and supported assets move through Binance Wallet before Alpha. This proxy label and event signature are based on public explorer/third-party on-chain evidence, not an official Binance address registry. A token absent from the current Alpha API match may reflect chain/list mapping limits.</p>';
       }
+    } else if (st.tab === "token-history") {
+      html = '<div class="warn"><b>Token → Binance Alpha proxy history · BSC only.</b> Enter any BEP-20 contract to inspect direct transfers into or out of the public Alpha proxy. This is not a scan of every private Binance Wallet address.</div>';
+      html += '<section class="card" style="margin:12px 0"><h3 style="margin:0 0 8px">Inspect any token</h3><p class="note">Default scans the latest 50,000 BSC blocks. To inspect an older period, enter its starting block; each request scans up to 50,000 blocks.</p>';
+      html += '<input id="token-history-contract" aria-label="BSC token contract" placeholder="Token contract 0x..." value="' + esc(st.tokenHistoryContract) + '" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:10px;color:inherit;padding:12px;margin:6px 0">';
+      html += '<input id="token-history-from" aria-label="Starting BSC block (optional)" inputmode="numeric" placeholder="Starting block (optional; blank = latest 50,000)" value="' + esc(st.tokenHistoryFromBlock) + '" style="width:100%;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:10px;color:inherit;padding:12px;margin:6px 0">';
+      html += '<button class="btn" data-act="token-history-scan" ' + (st.tokenHistoryLoading ? 'disabled' : '') + '>' + (st.tokenHistoryLoading ? 'Scanning historical transfers…' : 'Scan token transfers') + '</button>';
+      if (st.tokenHistoryError) html += '<p class="note" style="color:#ff9b8f">' + esc(st.tokenHistoryError) + '</p>';
+      html += '</section>';
+      if (st.tokenHistory) {
+        var h = st.tokenHistory;
+        html += '<article class="card"><div class="nm">' + esc(h.name || "Unknown token") + (h.symbol ? ' <span class="sym">' + esc(h.symbol) + '</span>' : '') + '</div>';
+        html += '<div class="chips"><span class="badge">BSC</span><span class="badge ' + (h.inboundCount ? 'n' : 'u') + '">' + (h.inboundCount ? 'PROXY INBOUND FOUND' : 'NO INBOUND IN SCANNED RANGE') + '</span></div>';
+        html += '<p class="note mono">' + esc(h.contract) + '</p><dl class="meta"><div><dt>Proxy inbound transfers</dt><dd>' + Number(h.inboundCount).toLocaleString() + '</dd></div><div><dt>Proxy outbound transfers</dt><dd>' + Number(h.outboundCount).toLocaleString() + '</dd></div><div><dt>First inbound block in range</dt><dd>' + (h.firstInboundBlock === null ? 'Not found' : Number(h.firstInboundBlock).toLocaleString()) + '</dd></div><div><dt>Scanned block range</dt><dd>' + Number(h.fromBlock).toLocaleString() + '–' + Number(h.toBlock).toLocaleString() + '</dd></div></dl>';
+        if (h.events && h.events.length) html += '<h3 style="margin:16px 0 8px">Transfer events (latest 100)</h3><div class="list">' + h.events.map(function (ev) {
+          return '<div class="card"><div class="chips"><span class="badge ' + (ev.direction === 'INTO_ALPHA_PROXY' ? 'n' : 'u') + '">' + (ev.direction === 'INTO_ALPHA_PROXY' ? 'TOKEN → ALPHA PROXY' : 'ALPHA PROXY → TOKEN WALLET') + '</span></div><dl class="meta"><div><dt>Amount</dt><dd>' + (ev.amount === null ? esc(ev.rawAmount) + ' raw units' : esc(ev.amount)) + '</dd></div><div><dt>Block</dt><dd>' + Number(ev.blockNumber).toLocaleString() + '</dd></div><div><dt>From</dt><dd class="mono">' + esc(sh(ev.from)) + '</dd></div><div><dt>To</dt><dd class="mono">' + esc(sh(ev.to)) + '</dd></div></dl>' + (ev.txHash ? '<p class="note"><a class="lk" href="https://bscscan.com/tx/' + esc(ev.txHash) + '" target="_blank" rel="noopener noreferrer">Open transaction on BscScan</a></p>' : '') + '</div>';
+        }).join('') + '</div>';
+        html += '<p class="note">' + esc(h.note) + '</p></article>';
+      }
     } else if (st.tab === "early") {
       html = '<div class="warn"><b>Unverified BSC activity signals.</b> These are DEX Screener profile-listed tokens with recent market activity, not Binance Alpha predictions or confirmed listings. Verify contracts and risks independently.</div>';
       html += manualReviewHtml();
@@ -399,6 +417,23 @@
       .then(function () { clearTimeout(timeout); st.ownerExchangeLoading = false; draw(); });
   }
 
+  function scanTokenHistory() {
+    st.tokenHistoryContract = $("token-history-contract") ? $("token-history-contract").value.trim() : st.tokenHistoryContract.trim();
+    st.tokenHistoryFromBlock = $("token-history-from") ? $("token-history-from").value.trim() : st.tokenHistoryFromBlock.trim();
+    st.tokenHistoryError = ""; st.tokenHistory = null;
+    if (!/^0x[a-f0-9]{40}$/i.test(st.tokenHistoryContract)) { st.tokenHistoryError = "Enter a valid BSC token contract address."; draw(); return; }
+    if (st.tokenHistoryFromBlock && !/^\\d+$/.test(st.tokenHistoryFromBlock)) { st.tokenHistoryError = "Starting block must be a whole number."; draw(); return; }
+    st.tokenHistoryLoading = true; draw();
+    var query = "?contract=" + encodeURIComponent(st.tokenHistoryContract);
+    if (st.tokenHistoryFromBlock) query += "&fromBlock=" + encodeURIComponent(st.tokenHistoryFromBlock);
+    var ctl = new AbortController(), timeout = setTimeout(function () { ctl.abort(); }, 180000);
+    fetch("/api/token-proxy-history" + query, { signal: ctl.signal, cache: "no-store", headers: { Accept: "application/json" } })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok || !j.ok) throw new Error(j.error || "Token history scan failed"); return j; }); })
+      .then(function (j) { st.tokenHistory = j; })
+      .catch(function (e) { st.tokenHistoryError = e.name === "AbortError" ? "Historical scan timed out. Try a smaller block range or retry." : e.message; })
+      .then(function () { clearTimeout(timeout); st.tokenHistoryLoading = false; draw(); });
+  }
+
   function loadEarly() {
     if (st.earlyLoading) return;
     st.earlyLoading = true; st.earlyErr = ""; draw();
@@ -468,7 +503,7 @@
     } else if (c.dataset.act === "contract-review") reviewContract();
     else if (c.dataset.act === "early-refresh") loadEarly();
     else if (c.dataset.act === "alpha-flow-refresh") loadAlphaFlows();
-    else if (c.dataset.act === "owner-exchange-refresh") loadOwnerExchangeFlows();
+    else if (c.dataset.act === "owner-exchange-refresh") loadOwnerExchangeFlows();\n    else if (c.dataset.act === "token-history-scan") scanTokenHistory();
     else if (c.dataset.act === "more") { st.limit += 60; draw(); }
     else if (c.dataset.act === "refresh" || c.id === "rf") load();
     else if (c.dataset.id) openT(c.dataset.id);
@@ -496,7 +531,7 @@
   $("q").addEventListener("input", function (e) { st.term = e.target.value.trim(); st.limit = 60; draw(); });
 
   var initialTab = location.hash.slice(1);
-  if (initialTab === "new" || initialTab === "early" || initialTab === "wallet" || initialTab === "alpha-flow" || initialTab === "owner-exchange") st.tab = initialTab;
+  if (initialTab === "new" || initialTab === "early" || initialTab === "wallet" || initialTab === "alpha-flow" || initialTab === "owner-exchange" || initialTab === "token-history") st.tab = initialTab;
   draw();
   load();
   if (st.tab === "early") loadEarly();
