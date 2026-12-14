@@ -331,6 +331,17 @@
   });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") closeT();
+    else if (e.key === "Enter" && e.target.id === "q" && /^0x[a-f0-9]{40}$/i.test(e.target.value.trim())) {
+      e.preventDefault();
+      st.contractInput = e.target.value.trim();
+      st.tab = "early";
+      st.contractReview = null;
+      st.contractReviewError = "";
+      history.replaceState(null, "", "#early");
+      draw();
+      loadEarly();
+      reviewContract();
+    }
     else if (e.key === "Enter" && e.target.id === "manual-contract") { e.preventDefault(); reviewContract(); }
     else if (e.key === "Enter" && e.target.classList.contains("card")) e.target.click();
   });
