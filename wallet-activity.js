@@ -64,6 +64,27 @@ async function scanWalletActivity(candidates, options) {
           if (!/^0x[a-f0-9]{40}$/.test(to) || to === ZERO || to === BURN) continue;
           recipients.add(to);
         }
+        // Read-only contract checks. These are indicators, not a security audit.
+        const contractCall = async data => {
+          try { return await rpc("eth_call", [{ to: candidate.contract, data }, "latest"]); }
+          catch (e) { return null; }
+        };
+        const [bytecode, ownerRaw, supplyRaw, decimalsRaw, implementationRaw] = await Promise.all([
+          rpc("eth_getCode", [candidate.contract, "latest"]).catch(() => null),
+          contractCall("0x8da5cb5b"),
+          contractCall("0x18160ddd"),
+          contractCall("0x313ce567"),
+          rpc("eth_getStorageAt", [candidate.contract, "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc", "latest"]).catch(() => null)
+        ]);
+        const ownerAddress = typeof ownerRaw === "string" && /^0x[0-9a-f]{64}$/i.test(ownerRaw)
+          ? "0x" + ownerRaw.slice(-40).toLowerCase() : null;
+        const zeroOwner = ownerAddress === ZERO;
+        const supply = typeof supplyRaw === "string" && /^0x[0-9a-f]+$/i.test(supplyRaw) ? BigInt(supplyRaw).toString() : null;
+        const decimals = typeof decimalsRaw === "string" && /^0x[0-9a-f]+$/i.test(decimalsRaw)
+          ? Number.parseInt(decimalsRaw, 16) : null;
+        const implementation = typeof implementationRaw === "string" && /^0x[0-9a-f]{64}$/i.test(implementationRaw)
+          ? "0x" + implementationRaw.slice(-40).toLowerCase() : null;
+        const proxyDetected = !!implementation && implementation !== ZERO;
         results.push({
           name: String(candidate.name || "Unknown token"),
           symbol: String(candidate.symbol || ""),
@@ -73,7 +94,16 @@ async function scanWalletActivity(candidates, options) {
           uniqueRecipients: recipients.size,
           scanFromBlock: fromBlock,
           scanToBlock: head,
-          pairUrl: candidate.pairUrl || null
+          pairUrl: candidate.pairUrl || null,
+          contractChecks: {
+            bytecodePresent: typeof bytecode === "string" && bytecode !== "0x" && bytecode !== "0x0",
+            ownerStatus: ownerAddress ? (zeroOwner ? "zero-address owner response" : "owner address exposed") : "not exposed / unavailable",
+            ownerAddress: ownerAddress && !zeroOwner ? ownerAddress : null,
+            totalSupplyRaw: supply,
+            decimals,
+            proxyDetected,
+            proxyImplementation: proxyDetected ? implementation : null
+          }
         });
       } catch (error) {
         if (!firstError) firstError = error;
