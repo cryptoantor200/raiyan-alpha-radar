@@ -51,6 +51,12 @@ global.fetch = async url => {
         pairCreatedAt: recent, dexId: "pancakeswap", url: "https://dexscreener.com/bsc/pair2"
       },
       {
+        chainId: "bsc", baseToken: { address: boostedCandidate, name: "Boosted Candidate", symbol: "BOOST" },
+        quoteToken: { address: wbnbAddress }, priceUsd: "0.10",
+        liquidity: { usd: 15000 }, volume: { h24: 7000 }, txns: { h24: { buys: 20, sells: 15 } },
+        pairCreatedAt: recent, dexId: "pancakeswap", url: "https://dexscreener.com/bsc/boosted-pair"
+      },
+      {
         chainId: "bsc", baseToken: { address: wbnbAddress, name: "Wrapped BNB", symbol: "WBNB" },
         quoteToken: { address: quoteCandidate }, priceUsd: "600",
         liquidity: { usd: 50000 }, volume: { h24: 50000 }, txns: { h24: { buys: 100, sells: 100 } },
@@ -84,8 +90,8 @@ function request(pathname) {
   assert.equal(response.status, 200, response.body);
   const result = JSON.parse(response.body);
   assert.equal(result.ok, true);
-  assert.equal(result.count, 1);
-  assert.equal(result.scanned, 2);
+  assert.equal(result.count, 2);
+  assert.equal(result.scanned, 3);\n  assert.ok(result.sources.includes("latest boosts"));
   assert.equal(result.candidates[0].contract, candidateAddress);
   assert.equal(result.candidates[0].priceUsd, "0.25");
   assert.equal(result.candidates[0].volume24h, 12000);
