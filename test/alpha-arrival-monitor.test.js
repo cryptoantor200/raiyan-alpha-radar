@@ -52,3 +52,39 @@ test("auto monitor records incoming token transfers and persists them without du
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("auto monitor waits and retries when an RPC node lags behind its reported head", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-arrival-lag-"));
+  const stateFile = path.join(dir, "state.json");
+  fs.writeFileSync(stateFile, JSON.stringify({
+    network: "BSC", proxyAddress: PROXY, lastScannedBlock: 100,
+    initializedAt: new Date().toISOString(), lastScanAt: null, lastError: null, tokens: []
+  }));
+  let head = 101;
+  let lagOnce = true;
+  const fetchMock = async (_url, init) => {
+    const req = JSON.parse(init.body);
+    if (req.method === "eth_blockNumber") return { ok: true, json: async () => ({ result: "0x" + head.toString(16) }) };
+    if (req.method === "eth_getLogs") {
+      if (lagOnce) {
+        lagOnce = false;
+        return { ok: true, json: async () => ({ error: { code: -32602, message: "block range extends beyond current head block: requested 101, head 100" } }) };
+      }
+      return { ok: true, json: async () => ({ result: [] }) };
+    }
+    throw new Error("Unexpected method " + req.method);
+  };
+  try {
+    const monitor = createAlphaArrivalMonitor({ fetch: fetchMock, stateFile });
+    const first = await monitor.poll();
+    assert.equal(first.lastScannedBlock, 100);
+    assert.equal(first.lastError, null);
+
+    head = 102;
+    const second = await monitor.poll();
+    assert.equal(second.lastScannedBlock, 102);
+    assert.equal(second.lastError, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
