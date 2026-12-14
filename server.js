@@ -159,7 +159,7 @@ function getEarly() {
   if (!earlyInflight) earlyInflight = (async () => {
     try {
       const data = await fetchEarly(), now = Date.now();
-      earlyCache = { at: now, payload: { ok: true, source: "DEX Screener public API", updatedAt: new Date(now).toISOString(), scanned: data.scanned, count: data.candidates.length, candidates: data.candidates } };
+      earlyCache = { at: now, payload: { ok: true, source: "DEX Screener public API", updatedAt: new Date(now).toISOString(), scanned: data.scanned, sources: data.sources || [], count: data.candidates.length, candidates: data.candidates } };
       return earlyCache.payload;
     } finally { earlyInflight = null; }
   })();
