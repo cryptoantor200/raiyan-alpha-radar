@@ -88,3 +88,42 @@ test("auto monitor waits and retries when an RPC node lags behind its reported h
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("auto monitor fails over when configured RPC rejects address-less Transfer log scans", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-arrival-failover-"));
+  const stateFile = path.join(dir, "state.json");
+  const urls = [];
+  const fetchMock = async (url, init) => {
+    urls.push(url);
+    const req = JSON.parse(init.body);
+    if (url === "https://bad-rpc.example") {
+      if (req.method === "eth_blockNumber") return { ok: true, json: async () => ({ result: "0x64" }) };
+      if (req.method === "eth_getLogs") return { ok: true, json: async () => ({
+        error: { code: -32701, message: "Please specify an address in your request or remove restrictions" }
+      }) };
+    }
+    if (url === "https://good-rpc.example") {
+      if (req.method === "eth_blockNumber") return { ok: true, json: async () => ({ result: "0x64" }) };
+      if (req.method === "eth_getLogs") return { ok: true, json: async () => ({ result: [log] }) };
+      if (req.method === "eth_call") return { ok: true, json: async () => ({
+        result: req.params[0].data === "0x313ce567" ? "0x12" : null
+      }) };
+    }
+    throw new Error("Unexpected RPC request: " + url + " " + req.method);
+  };
+  try {
+    const monitor = createAlphaArrivalMonitor({
+      fetch: fetchMock, stateFile, rpcUrl: "https://bad-rpc.example",
+      rpcFallbackUrls: ["https://good-rpc.example"]
+    });
+    const result = await monitor.poll();
+    assert.equal(result.tokens.length, 1);
+    assert.equal(result.tokens[0].contract, TOKEN);
+    assert.equal(result.lastError, null);
+    assert.ok(urls.includes("https://bad-rpc.example"));
+    assert.ok(urls.includes("https://good-rpc.example"));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

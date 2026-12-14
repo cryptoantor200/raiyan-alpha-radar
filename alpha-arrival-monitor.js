@@ -32,7 +32,17 @@ function formatUnits(raw, decimals) {
 function createAlphaArrivalMonitor(options) {
   const opts = options || {};
   const fetchFn = opts.fetch || fetch;
-  const rpcUrl = opts.rpcUrl || process.env.BSC_LOGS_RPC_URL || DEFAULT_RPC;
+  // A configured endpoint may reject address-less eth_getLogs queries. Keep
+  // public BSC endpoints as automatic fallbacks so unknown token contracts
+  // can still be discovered without adding a contract-address filter.
+  const configuredRpc = opts.rpcUrl || process.env.BSC_LOGS_RPC_URL;
+  const rpcUrls = Array.from(new Set([
+    configuredRpc
+  ].concat(Array.isArray(opts.rpcFallbackUrls) ? opts.rpcFallbackUrls : [], [
+    DEFAULT_RPC,
+    "https://bsc-dataseed.binance.org"
+  ]).filter(Boolean)));
+  let activeRpcIndex = 0;
   const stateFile = opts.stateFile || path.join(process.env.RADAR_DATA_DIR || path.join(__dirname, "data"), "alpha-arrivals.json");
   const intervalMs = Math.max(30000, Number(opts.intervalMs) || 120000);
   const chunkBlocks = Math.max(10, Math.min(Number(opts.chunkBlocks) || 200, 500));
@@ -60,21 +70,31 @@ function createAlphaArrivalMonitor(options) {
   }
 
   async function rpc(method, params) {
-    const controller = new AbortController(), timerId = setTimeout(() => controller.abort(), Number(opts.timeoutMs) || 15000);
-    try {
-      const response = await fetchFn(rpcUrl, {
-        method: "POST", headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: controller.signal
-      });
-      if (!response.ok) throw new Error("BSC RPC HTTP " + response.status);
-      const payload = await response.json();
-      if (payload.error) throw new Error("BSC RPC " + payload.error.code + ": " + payload.error.message);
-      if (!Object.prototype.hasOwnProperty.call(payload, "result")) throw new Error("Invalid BSC RPC response");
-      return payload.result;
-    } catch (error) {
-      if (error.name === "AbortError") throw new Error("BSC RPC timed out");
-      throw error;
-    } finally { clearTimeout(timerId); }
+    let lastError;
+    // Start with the last known working endpoint; rotate automatically when a
+    // provider blocks broad log queries (for example, requiring an address).
+    for (let offset = 0; offset < rpcUrls.length; offset++) {
+      const index = (activeRpcIndex + offset) % rpcUrls.length;
+      const controller = new AbortController();
+      const timerId = setTimeout(() => controller.abort(), Number(opts.timeoutMs) || 15000);
+      try {
+        const response = await fetchFn(rpcUrls[index], {
+          method: "POST", headers: { "content-type": "application/json", accept: "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: controller.signal
+        });
+        if (!response.ok) throw new Error("BSC RPC HTTP " + response.status);
+        const payload = await response.json();
+        if (payload.error) throw new Error("BSC RPC " + payload.error.code + ": " + payload.error.message);
+        if (!Object.prototype.hasOwnProperty.call(payload, "result")) throw new Error("Invalid BSC RPC response");
+        activeRpcIndex = index;
+        return payload.result;
+      } catch (error) {
+        lastError = error.name === "AbortError" ? new Error("BSC RPC timed out") : error;
+        const retryableProviderError = /BSC RPC -32701|address in your request|remove restrictions|BSC RPC HTTP (429|5\d\d)|BSC RPC timed out/i.test(lastError.message || "");
+        if (!retryableProviderError) throw lastError;
+      } finally { clearTimeout(timerId); }
+    }
+    throw lastError || new Error("No BSC RPC endpoint is configured");
   }
 
   async function metadata(contract) {
