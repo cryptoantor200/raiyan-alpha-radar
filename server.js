@@ -77,6 +77,7 @@ async function fetchJson(url, timeoutMs) {
 
 // DEX candidates are activity signals only, never predictions of a Binance listing.
 async function fetchEarly() {
+  if (!cache) { try { await getAlpha(); } catch (e) {} }
   const profiles = await fetchJson(DEX_PROFILES, 10000);
   if (!Array.isArray(profiles)) throw new Error("Unexpected DEX Screener profile response");
   const alpha = new Set((cache && cache.payload.tokens || []).map(t => String(t.contract).toLowerCase()));
