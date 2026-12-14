@@ -12,6 +12,7 @@ const DATA_DIR = process.env.RADAR_DATA_DIR || path.join(__dirname, "data");
 const SEEN = path.join(DATA_DIR, "seen.json");
 const DEX_PROFILES = "https://api.dexscreener.com/token-profiles/latest/v1";
 let cache = null, inflight = null, earlyCache = null, earlyInflight = null, walletCache = null, walletInflight = null, seenState = null;
+const upstreamCache = new Map(), upstreamInflight = new Map();
 
 const loadSeen = () => {
   if (seenState) return seenState;
@@ -67,14 +68,30 @@ function normalize(raw, now) {
 }
 
 async function fetchJson(url, timeoutMs) {
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs || 10000);
-  try {
-    const r = await fetch(url, { signal: ctl.signal, headers: { Accept: "application/json", "User-Agent": "raiyan-alpha-radar/1.0" } });
-    if (!r.ok) throw new Error("Upstream HTTP " + r.status);
-    return await r.json();
-  } catch (e) {
-    throw new Error(e.name === "AbortError" ? "Data source timed out" : e.message);
-  } finally { clearTimeout(timer); }
+  const cached = upstreamCache.get(url);
+  if (cached && Date.now() - cached.at < 60 * 1000) return cached.payload;
+  if (upstreamInflight.has(url)) return upstreamInflight.get(url);
+  const request = (async () => {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs || 10000);
+    try {
+      const r = await fetch(url, { signal: ctl.signal, headers: { Accept: "application/json", "User-Agent": "raiyan-alpha-radar/1.0" } });
+      if (!r.ok) {
+        const source = new URL(url).hostname;
+        const retry = r.headers.get("retry-after");
+        throw new Error(source + " HTTP " + r.status + (r.status === 429 ? " (rate limited)" : "") + (retry ? "; retry after " + retry + "s" : ""));
+      }
+      const payload = await r.json();
+      upstreamCache.set(url, { at: Date.now(), payload });
+      return payload;
+    } catch (e) {
+      throw new Error(e.name === "AbortError" ? "Data source timed out" : e.message);
+    } finally {
+      clearTimeout(timer);
+      upstreamInflight.delete(url);
+    }
+  })();
+  upstreamInflight.set(url, request);
+  return request;
 }
 
 // Convert GeckoTerminal BSC pool discovery into the same address-based candidate shape.
