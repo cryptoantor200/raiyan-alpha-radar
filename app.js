@@ -104,159 +104,18 @@
       else if (!st.walletLoaded) html += '<div class="list"><div class="skel"></div></div>';
       else {
         html += '<p class="note">Scanned BSC blocks ' + st.walletFrom + '–' + st.walletTo + '.</p>';
-        html += st.walletResults.length ? '<div class="list">' + st.walletResults.map(function(t) {
-          return '<article class="card"><div class="nm">' + esc(t.name) + ' <span class="sym">' + esc(t.symbol) + '</span></div><div class="chips"><span class="net">BSC</span><span class="badge u">ON-CHAIN SIGNAL</span></div><dl class="meta"><div><dt>Transfer events</dt><dd>' + Number(t.transferEvents).toLocaleString() + '</dd></div><div><dt>Unique recipients</dt><dd>' + Number(t.uniqueRecipients).toLocaleString() + '</dd></div><div><dt>24h DEX volume</dt><dd>      html = st.err ? '<div class="err"><b>Could not load Alpha tokens.</b><br>' + esc(st.err) +
-        '<br><button class="btn" style="margin-top:10px" data-act="refresh">Try again</button></div>' :
-        '<div class="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
-    } else {
-      if (st.err) html += '<div class="err">Refresh failed: ' + esc(st.err) + ' Showing data from the last successful update.</div>';
-      if (st.stale) html += '<div class="warn">Binance could not be reached just now (' + esc(st.stale) + '). Showing the last data this server received.</div>';
-      if (st.tab === "new") html += '<p class="note">Tokens first seen by this tracker after ' +
-        (st.baselineAt ? fd(Date.parse(st.baselineAt)) : "its first check") +
-        ', within the last 7 days. This is when this site noticed them, not an official listing date.</p>';
-      else html += '<p class="note">Tokens currently returned by Binance’s Alpha token list.</p>';
-      var list = filtered(), shown = list.slice(0, st.limit);
-      if (!list.length) {
-        html += '<div class="empty">' + (st.tab === "new" ?
-          (st.firstRun ? "Tracking just started, so every token counts as already listed. New tokens will appear here after a later refresh finds them." :
-            "No new tokens have been detected in the last 7 days.") : "No tokens match your search.") + "</div>";
-      } else {
-        html += '<div class="list">' + shown.map(card).join("") + "</div>" +
-          (list.length > shown.length ? '<button class="btn g more" data-act="more">Show more (' +
-            (list.length - shown.length) + " left)</button>" : "");
-      }
-    }
-    $("out").innerHTML = html;
-  }
-
-  function load() {
-    if (st.loading) return;
-    st.loading = true; st.err = ""; draw();
-    var ctl = new AbortController(), timeout = setTimeout(function () { ctl.abort(); }, 15000);
-    fetch("/api/alpha", { signal: ctl.signal, cache: "no-store", headers: { Accept: "application/json" } })
-      .then(function (r) {
-        return r.json().catch(function () { return { ok: false, error: "Unreadable server response (HTTP " + r.status + ")" }; });
-      })
-      .then(function (j) {
-        if (!j.tokens) throw new Error(j.error || "Request failed");
-        st.tokens = j.tokens; st.updatedAt = j.updatedAt; st.baselineAt = j.baselineAt;
-        st.firstRun = !!j.firstRun; st.stale = j.stale ? (j.error || "unknown error") : ""; st.loaded = true;
-      })
-      .catch(function (e) {
-        st.err = e.name === "AbortError" ? "The request timed out." :
-          e instanceof TypeError ? "Cannot reach /api/alpha. Start the included server.js; opening index.html as a file will not work." : e.message;
-      })
-      .then(function () { clearTimeout(timeout); st.loading = false; draw(); });
-  }
-
-  function loadEarly() {
-    if (st.earlyLoading) return;
-    st.earlyLoading = true; st.earlyErr = ""; draw();
-    var ctl = new AbortController(), timeout = setTimeout(function () { ctl.abort(); }, 15000);
-    fetch("/api/early", { signal: ctl.signal, cache: "no-store", headers: { Accept: "application/json" } })
-      .then(function (r) {
-        return r.json().catch(function () { return { error: "Unreadable response (HTTP " + r.status + ")" }; });
-      })
-      .then(function (j) {
-        if (!Array.isArray(j.candidates)) throw new Error(j.error || "Candidate feed unavailable");
-        st.candidates = j.candidates; st.earlyScanned = j.scanned || 0;
-        st.earlyUpdatedAt = j.updatedAt || null; st.earlyStale = j.stale ? (j.error || "unknown error") : "";
-        st.earlyLoaded = true;
-      })
-      .catch(function (e) {
-        st.earlyErr = e.name === "AbortError" ? "The candidate request timed out." : e.message;
-      })
-      .then(function () { clearTimeout(timeout); st.earlyLoading = false; draw(); });
-  }
-
-
-  function loadWallet() {
-    if (st.walletLoading) return;
-    st.walletLoading = true; st.walletErr = ""; draw();
-    fetch("/api/wallet-activity", { cache: "no-store" })
-      .then(function(r) { return r.json(); })
-      .then(function(j) {
-        if (!j.ok || !Array.isArray(j.results)) throw new Error(j.error || "Wallet activity unavailable");
-        st.walletResults = j.results; st.walletFrom = j.fromBlock; st.walletTo = j.toBlock; st.walletLoaded = true;
-      })
-      .catch(function(e) { st.walletErr = e.message; })
-      .then(function() { st.walletLoading = false; draw(); });
-  }
-
-  function toast(message) {
-    var el = document.createElement("div");
-    el.textContent = message;
-    el.style.cssText = "position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#f0b90b;color:#000;padding:8px 14px;border-radius:99px;font-weight:700;z-index:60";
-    document.body.appendChild(el);
-    setTimeout(function () { el.remove(); }, 1300);
-  }
-  function copy(value) {
-    try {
-      navigator.clipboard.writeText(value).then(function () { toast("Contract copied"); },
-        function () { toast("Copy blocked. Select the address instead"); });
-    } catch (e) { toast("Copy not supported here"); }
-  }
-
-  function openT(id) {
-    var t = st.tokens.filter(function (x) { return x.id === id; })[0];
-    if (!t) return;
-    $("panel").innerHTML = '<div class="row">' + av(t) +
-      '<div class="grow"><div class="nm" style="font-size:19px">' + esc(t.name) + ' <small>' + esc(t.symbol) +
-      '</small></div><div class="chips" style="margin-top:6px">' + badges(t) +
-      '</div></div><button class="btn g" data-x="1">Close</button></div>' +
-      '<div class="ca"><span class="mono">' + esc(t.contract) + '</span><button class="btn" data-copy="' +
-      esc(t.contract) + '">Copy</button></div>' +
-      '<dl class="dl"><div><dt>Network</dt><dd>' + esc(t.network) + (t.chainId ? " (chain ID " + esc(t.chainId) + ")" : "") +
-      '</dd></div><div><dt>Alpha ID</dt><dd>' + esc(t.id) + '</dd></div>' +
-      '<div><dt>Listing time (API field "listingTime")</dt><dd class="y">' +
-      (t.listingTime ? fd(t.listingTime) : "Not provided by the API") + '</dd></div>' +
-      '<div><dt>First seen by this tracker</dt><dd>' + added(t) + '</dd></div>' +
-      '<div><dt>Announcement link</dt><dd>Not provided by the Alpha API</dd></div></dl>' +
-      '<p class="foot" style="margin:0">Data from Binance’s public Alpha API. Not financial advice.</p>';
-    $("sheet").hidden = false; document.body.style.overflow = "hidden"; $("panel").scrollTop = 0;
-  }
-  function closeT() { $("sheet").hidden = true; document.body.style.overflow = ""; }
-
-  document.addEventListener("click", function (e) {
-    var c = e.target.closest("[data-copy],[data-x],[data-t],[data-act],#rf,.card");
-    if (!c) return;
-    if (c.dataset.copy) { e.stopPropagation(); copy(c.dataset.copy); }
-    else if (c.dataset.x) closeT();
-    else if (c.dataset.t) {
-      st.tab = c.dataset.t; st.limit = 60;
-      history.replaceState(null, "", "#" + st.tab); draw();
-      if (st.tab === "early") loadEarly();\n  if (st.tab === "wallet") loadWallet();\n      if (st.tab === "wallet") loadWallet();
-    } else if (c.dataset.act === "early-refresh") loadEarly();
-    else if (c.dataset.act === "more") { st.limit += 60; draw(); }
-    else if (c.dataset.act === "refresh" || c.id === "rf") load();
-    else if (c.dataset.id) openT(c.dataset.id);
-  });
-  document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") closeT();
-    else if (e.key === "Enter" && e.target.classList.contains("card")) e.target.click();
-  });
-  document.addEventListener("error", function (e) {
-    var img = e.target;
-    if (img && img.tagName === "IMG" && img.dataset.fb) img.parentNode.textContent = img.dataset.fb;
-  }, true);
-  $("q").addEventListener("input", function (e) { st.term = e.target.value.trim(); st.limit = 60; draw(); });
-
-  var initialTab = location.hash.slice(1);
-  if (initialTab === "new" || initialTab === "early" || initialTab === "wallet") st.tab = initialTab;
-  draw();
-  load();
-  if (st.tab === "early") loadEarly();
-  if (st.tab === "wallet") loadWallet();
-  setInterval(function () {
-    if (!document.hidden) {
-      load();
-      if (st.tab === "early") loadEarly();
-      if (st.tab === "wallet") loadWallet();
-    }
-  }, REFRESH_MS);
-})();
- + Number(t.volume24h).toLocaleString() + '</dd></div></dl><div class="ca"><span class="mono">' + esc(sh(t.contract)) + '</span><button class="btn g" data-copy="' + esc(t.contract) + '">Copy</button></div></article>';
-        }).join("") + '</div>' : '<div class="empty">No transfer activity found in the scanned window.</div>';
+        if (st.walletResults.length) {
+          html += '<div class="list">' + st.walletResults.map(function(t) {
+            var cardHtml = '<article class="card"><div class="nm">' + esc(t.name) + ' <span class="sym">' + esc(t.symbol) + '</span></div>';
+            cardHtml += '<div class="chips"><span class="net">BSC</span><span class="badge u">ON-CHAIN SIGNAL</span></div>';
+            cardHtml += '<dl class="meta"><div><dt>Transfer events</dt><dd>' + Number(t.transferEvents).toLocaleString() + '</dd></div>';
+            cardHtml += '<div><dt>Unique recipients</dt><dd>' + Number(t.uniqueRecipients).toLocaleString() + '</dd></div>';
+            cardHtml += '<div><dt>24h DEX volume</dt><dd>$' + Number(t.volume24h).toLocaleString() + '</dd></div></dl>';
+            cardHtml += '<div class="ca"><span class="mono">' + esc(sh(t.contract)) + '</span><button class="btn g" data-copy="' + esc(t.contract) + '">Copy</button></div>';
+            if (t.pairUrl) cardHtml += '<p class="note"><a class="lk" href="' + esc(t.pairUrl) + '" target="_blank" rel="noopener noreferrer">View DEX pair</a></p>';
+            return cardHtml + '</article>';
+          }).join("") + '</div>';
+        } else html += '<div class="empty">No transfer activity found in the scanned window.</div>';
       }
     } else if (!st.loaded) {
       html = st.err ? '<div class="err"><b>Could not load Alpha tokens.</b><br>' + esc(st.err) +
