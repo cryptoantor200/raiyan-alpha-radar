@@ -3,13 +3,31 @@
 const http = require("http"), fs = require("fs"), path = require("path");
 const PORT = process.env.PORT || 3000;
 const SRC = "https://www.binance.com/bapi/defi/v1/public/wallet-direct/buw/wallet/cex/alpha/all/token/list";
-const TTL = 60 * 1000;            // server cache: at most one Binance request per minute
+const TTL = 60 * 1000;
+const EARLY_TTL = 5 * 60 * 1000;
 const WEEK = 7 * 24 * 3600 * 1000;
-const SEEN = path.join(__dirname, "data", "seen.json");
-let cache = null, inflight = null;
+const DATA_DIR = process.env.RADAR_DATA_DIR || path.join(__dirname, "data");
+const SEEN = path.join(DATA_DIR, "seen.json");
+const DEX_PROFILES = "https://api.dexscreener.com/token-profiles/latest/v1";
+let cache = null, inflight = null, earlyCache = null, earlyInflight = null, seenState = null;
 
-const loadSeen = () => { try { return JSON.parse(fs.readFileSync(SEEN, "utf8")); } catch (e) { return null; } };
-const saveSeen = s => { try { fs.mkdirSync(path.dirname(SEEN), { recursive: true }); fs.writeFileSync(SEEN, JSON.stringify(s)); } catch (e) { console.error("seen.json write failed:", e.message); } };
+const loadSeen = () => {
+  if (seenState) return seenState;
+  try {
+    const s = JSON.parse(fs.readFileSync(SEEN, "utf8"));
+    if (s && s.tokens && typeof s.tokens === "object" && Number.isFinite(s.baselineAt)) seenState = s;
+  } catch (e) {}
+  return seenState;
+};
+const saveSeen = s => {
+  try {
+    fs.mkdirSync(path.dirname(SEEN), { recursive: true });
+    const tmp = SEEN + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(s));
+    fs.renameSync(tmp, SEEN);
+    seenState = s;
+  } catch (e) { console.error("seen.json write failed:", e.message); }
+};
 
 async function fetchAlpha() {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
@@ -46,6 +64,87 @@ function normalize(raw, now) {
   return { tokens, baselineAt: seen.baselineAt, firstRun };
 }
 
+async function fetchJson(url, timeoutMs) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs || 10000);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, headers: { Accept: "application/json", "User-Agent": "raiyan-alpha-radar/1.0" } });
+    if (!r.ok) throw new Error("Upstream HTTP " + r.status);
+    return await r.json();
+  } catch (e) {
+    throw new Error(e.name === "AbortError" ? "Data source timed out" : e.message);
+  } finally { clearTimeout(timer); }
+}
+
+// DEX candidates are activity signals only, never predictions of a Binance listing.
+async function fetchEarly() {
+  // Fail closed: never label a token as a pre-Alpha candidate if the current
+  // Binance Alpha list could not be loaded and checked successfully.
+  const alphaPayload = await getAlpha();
+  if (!alphaPayload || !Array.isArray(alphaPayload.tokens)) throw new Error("Binance Alpha list unavailable; candidate scan paused for safety");
+  const alpha = new Set(alphaPayload.tokens.map(t => String(t.contract).toLowerCase()));
+  const profiles = await fetchJson(DEX_PROFILES, 10000);
+  if (!Array.isArray(profiles)) throw new Error("Unexpected DEX Screener profile response");
+  const candidates = profiles.filter(p => p && String(p.chainId).toLowerCase() === "bsc" &&
+    typeof p.tokenAddress === "string" && /^0x[a-f0-9]{40}$/i.test(p.tokenAddress) &&
+    !alpha.has(p.tokenAddress.toLowerCase()));
+  const unique = Array.from(new Map(candidates.map(p => [p.tokenAddress.toLowerCase(), p])).values()).slice(0, 30);
+  if (!unique.length) return { candidates: [], scanned: 0 };
+  const addresses = unique.map(p => p.tokenAddress).join(",");
+  const pairs = await fetchJson("https://api.dexscreener.com/tokens/v1/bsc/" + addresses, 12000);
+  if (!Array.isArray(pairs)) throw new Error("Unexpected DEX Screener market response");
+  const byAddress = new Map(unique.map(p => [p.tokenAddress.toLowerCase(), p]));
+  const now = Date.now(), found = [];
+  for (const pair of pairs) {
+    if (!pair || String(pair.chainId).toLowerCase() !== "bsc") continue;
+    const base = pair.baseToken || {}, quote = pair.quoteToken || {};
+    const baseAddr = String(base.address || "").toLowerCase(), quoteAddr = String(quote.address || "").toLowerCase();
+    // DEX Screener's priceUsd is the BASE token price. Only accept a
+    // candidate when it is the base token; otherwise the displayed price
+    // would belong to the unrelated base asset.
+    const addr = byAddress.has(baseAddr) ? baseAddr : "";
+    if (!addr || alpha.has(addr)) continue;
+    const profile = byAddress.get(addr), token = base;
+    const liquidity = Number(pair.liquidity && pair.liquidity.usd || 0);
+    const volume = Number(pair.volume && pair.volume.h24 || 0);
+    const tx = pair.txns && pair.txns.h24 || {};
+    const txns = Number(tx.buys || 0) + Number(tx.sells || 0);
+    const created = Number(pair.pairCreatedAt || 0);
+    const ageHours = created ? (now - created) / 3600000 : null;
+    if (liquidity < 10000 || volume < 5000 || txns < 30 || ageHours === null || ageHours < 0 || ageHours > 30 * 24) continue;
+    const candidate = {
+      name: String(token.name || profile.description || "Unknown token"),
+      symbol: String(token.symbol || ""),
+      contract: profile.tokenAddress,
+      icon: typeof profile.icon === "string" && profile.icon.startsWith("https://") ? profile.icon : null,
+      priceUsd: pair.priceUsd ? String(pair.priceUsd) : null,
+      liquidityUsd: Math.round(liquidity),
+      volume24h: Math.round(volume),
+      txns24h: txns,
+      ageHours: Math.round(ageHours * 10) / 10,
+      dex: String(pair.dexId || "BSC DEX"),
+      pairUrl: typeof pair.url === "string" && pair.url.startsWith("https://") ? pair.url : null,
+      profileUrl: typeof profile.url === "string" && profile.url.startsWith("https://") ? profile.url : null
+    };
+    const previous = found.findIndex(x => x.contract.toLowerCase() === addr);
+    if (previous === -1) found.push(candidate);
+    else if (candidate.volume24h > found[previous].volume24h) found[previous] = candidate;
+  }
+  found.sort((a, b) => b.volume24h - a.volume24h);
+  return { candidates: found.slice(0, 30), scanned: unique.length };
+}
+
+function getEarly() {
+  if (earlyCache && Date.now() - earlyCache.at < EARLY_TTL) return Promise.resolve(earlyCache.payload);
+  if (!earlyInflight) earlyInflight = (async () => {
+    try {
+      const data = await fetchEarly(), now = Date.now();
+      earlyCache = { at: now, payload: { ok: true, source: "DEX Screener public API", updatedAt: new Date(now).toISOString(), scanned: data.scanned, count: data.candidates.length, candidates: data.candidates } };
+      return earlyCache.payload;
+    } finally { earlyInflight = null; }
+  })();
+  return earlyInflight;
+}
+
 function getAlpha() {
   if (cache && Date.now() - cache.at < TTL) return Promise.resolve(cache.payload);
   if (!inflight) inflight = (async () => {
@@ -64,6 +163,15 @@ const SEC = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referr
 http.createServer(async (req, res) => {
   const url = req.url.split("?")[0];
   if (req.method !== "GET") { res.writeHead(405, SEC); return res.end(); }
+  if (url === "/api/early") {
+    const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
+    try { res.writeHead(200, h); res.end(JSON.stringify(await getEarly())); }
+    catch (e) {
+      if (earlyCache) { res.writeHead(200, h); res.end(JSON.stringify({ ...earlyCache.payload, stale: true, error: e.message })); }
+      else { res.writeHead(502, h); res.end(JSON.stringify({ ok: false, error: e.message })); }
+    }
+    return;
+  }
   if (url === "/api/alpha") {
     const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
     try { res.writeHead(200, h); res.end(JSON.stringify(await getAlpha())); }
