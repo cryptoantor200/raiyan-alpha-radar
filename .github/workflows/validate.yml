@@ -25,16 +25,20 @@ jobs:
           node --check wallet-activity.js
           node --check alpha-flow.js
           node --check owner-exchange-flow.js
+          node --check token-proxy-history.js
           node --check test/early-detection.test.js
           node --check test/wallet-activity.test.js
           node --check test/alpha-flow.test.js
           node --check test/owner-exchange-flow.test.js
+          node --check test/token-proxy-history.test.js
       - name: Test Wallet Activity scanner with mocked BSC RPC
         run: node test/wallet-activity.test.js
       - name: Test Binance Alpha proxy flow scanner with mocked BSC RPC
         run: node test/alpha-flow.test.js
       - name: Test owner-to-exchange scanner with mocked BSC RPC
         run: node test/owner-exchange-flow.test.js
+      - name: Test historical Alpha proxy token scanner with mocked BSC RPC
+        run: node test/token-proxy-history.test.js
       - name: Test Early Detection with mocked upstream APIs
         run: node test/early-detection.test.js
       - name: Check required files
@@ -55,5 +59,7 @@ jobs:
           curl --fail --silent http://127.0.0.1:4173/app.js | grep -q 'loadEarly'
           curl --fail --silent http://127.0.0.1:4173/app.js | grep -q 'loadAlphaFlows'
           curl --fail --silent http://127.0.0.1:4173/app.js | grep -q 'Alpha proxy flow'
+          curl --fail --silent http://127.0.0.1:4173/app.js | grep -q 'token-proxy-history'
+          curl --fail --silent http://127.0.0.1:4173/ | grep -q 'Token History'
           curl --fail --silent http://127.0.0.1:4173/style.css | grep -q '.'
           node -e "fetch('http://127.0.0.1:4173/').then(r => { if (!r.ok || !r.headers.get('content-type').includes('text/html')) process.exit(1); console.log('Homepage route OK'); })"
