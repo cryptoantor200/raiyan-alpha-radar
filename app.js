@@ -130,7 +130,7 @@
 
     var html = "";
     if (st.tab === "owner-exchange") {
-      html = '<div class="warn"><b>Owner → Exchange transfer monitor · BSC.</b> Scans owner() outgoing transfers AND any transfers sent to the known exchange wallet list, across up to 30 current Early Detection candidates/watchlist tokens. This is an on-chain clue, not proof of a listing.</div>';
+      html = '<div class="warn"><b>Alpha token transfer monitor · BSC.</b> Scans up to 15 existing Binance Alpha BSC tokens plus up to 5 Early Detection tokens for owner-to-exchange transfers and recent wallet net flows. This is an on-chain clue, not proof of a listing.</div>';
       html += '<p class="note">BSC blocks ' + Number(st.ownerExchangeFrom).toLocaleString() + '–' + Number(st.ownerExchangeTo).toLocaleString() +
         (st.ownerExchangeUpdatedAt ? ' · Updated ' + fd(Date.parse(st.ownerExchangeUpdatedAt)) : '') + '</p>';
       html += '<button class="btn" data-act="owner-exchange-refresh" ' + (st.ownerExchangeLoading ? 'disabled' : '') + '>' +
@@ -163,7 +163,20 @@
             (e.txHash ? '<p class="note"><a class="lk" href="https://bscscan.com/tx/' + esc(e.txHash) + '" target="_blank" rel="noopener noreferrer">View BscScan transaction</a></p>' : '') +
             '</article>';
         }).join('') + '</div>';
-        html += '<p class="note">Exchange labels are a small, manually maintained sample of BscScan-tagged BSC wallets (Binance, KuCoin, Bitget). Many exchange deposit wallets are unique per user or not in this list. This wider scan also catches transfers from non-owner wallets into the listed exchange addresses. The exchange address list is still incomplete; private deposit wallets and unknown exchange wallets are not covered. Owner() may identify a contract admin rather than the project founder.</p>';
+        var walletFlowTokens = st.ownerExchangeResults.filter(function (r) {
+          return r.alphaListed && r.walletFlow && (r.walletFlow.status === "available" || r.walletFlow.status === "unavailable");
+        });
+        html += '<h3 style="margin:18px 0 8px">Alpha token wallet net-flow clues</h3><p class="note">Recent transfer-only view for a shorter BSC block window. Positive net = more received than sent; negative net = more sent than received. Addresses may be LPs, routers, treasuries or ordinary wallets—not verified holders or investors.</p>';
+        if (!walletFlowTokens.length) html += '<div class="empty">No Alpha-token wallet-flow results are available in this scan.</div>';
+        else html += '<div class="list">' + walletFlowTokens.map(function (r) {
+          var f = r.walletFlow || {}, amount = function (x) { return x.netAmount === null ? x.netRaw + ' raw units' : x.netAmount; };
+          if (f.status !== "available") return '<article class="card"><div class="nm">' + esc(r.radarName || r.name || r.symbol || "Alpha token") + '</div><span class="badge u">WALLET FLOW UNAVAILABLE</span><p class="note">' + esc(f.error || "RPC did not return full transfer logs") + '</p></article>';
+          var rows = [];
+          (f.topNetInflows || []).forEach(function (x) { rows.push('<div class="ca"><span><span class="badge n">NET IN +' + esc(amount(x)) + '</span> <span class="mono">' + esc(x.address) + '</span></span><button class="btn g" data-copy="' + esc(x.address) + '">Copy</button></div>'); });
+          (f.topNetOutflows || []).forEach(function (x) { rows.push('<div class="ca"><span><span class="badge u">NET OUT -' + esc(amount(x)) + '</span> <span class="mono">' + esc(x.address) + '</span></span><button class="btn g" data-copy="' + esc(x.address) + '">Copy</button></div>'); });
+          return '<article class="card"><div class="nm">' + esc(r.radarName || r.name || r.symbol || "Alpha token") + (r.symbol ? ' <span class="sym">' + esc(r.symbol) + '</span>' : '') + '</div><p class="note">' + Number(f.transferEvents || 0).toLocaleString() + ' transfer logs · blocks ' + Number(f.fromBlock || 0).toLocaleString() + '–' + Number(f.toBlock || 0).toLocaleString() + '</p>' + (rows.length ? rows.join('') : '<p class="note">No non-exchange wallet had positive or negative net flow in this window.</p>') + '</article>';
+        }).join('') + '</div>';
+        html += '<p class="note">Exchange labels are a small, manually maintained sample of BscScan-tagged BSC wallets (Binance, KuCoin, Bitget). Many exchange deposit wallets are unique per user or not in this list. Owner() may identify a contract admin rather than the project founder. Net-flow data covers only the displayed recent block window; it is not a complete balance or holder snapshot.</p>';
         html += '<details class="note"><summary>Known exchange wallet labels used (' + st.ownerExchangeWallets.length + ')</summary>' +
           st.ownerExchangeWallets.map(function (w) { return '<div>' + esc(w.exchange) + ' · ' + esc(w.label) + ' · <span class="mono">' + esc(w.address) + '</span></div>'; }).join('') + '</details>';
       }
