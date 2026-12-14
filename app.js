@@ -4,7 +4,7 @@
   var st = {
     tokens: [], candidates: [], walletResults: [], tab: "alpha", term: "", limit: 60,
     loading: false, loaded: false, earlyLoading: false, earlyLoaded: false,
-    earlyErr: "", earlyStale: "", earlyUpdatedAt: null, earlyScanned: 0, walletLoaded: false, walletLoading: false, walletErr: "", walletFrom: 0, walletTo: 0,
+    earlyErr: "", earlyStale: "", earlyUpdatedAt: null, earlyScanned: 0, earlySources: [], walletLoaded: false, walletLoading: false, walletErr: "", walletFrom: 0, walletTo: 0,
     err: "", stale: "", updatedAt: null, baselineAt: null, firstRun: false
   };
   var REFRESH_MS = 5 * 60 * 1000;
@@ -89,7 +89,7 @@
       } else {
         if (st.earlyStale) html += '<div class="warn">Showing last successful candidate data. Latest refresh failed: ' + esc(st.earlyStale) + '</div>';
         html += '<p class="note">Source: DEX Screener public API · ' + st.earlyScanned +
-          ' BSC profiles checked · ' + (st.earlyUpdatedAt ? 'Updated ' + fd(Date.parse(st.earlyUpdatedAt)) : 'Not updated') +
+          ' BSC contracts checked · Sources: ' + (st.earlySources.length ? st.earlySources.join(', ') : 'none returned BSC tokens') + ' · ' + (st.earlyUpdatedAt ? 'Updated ' + fd(Date.parse(st.earlyUpdatedAt)) : 'Not updated') +
           '. Filters: liquidity ≥ $10k, 24h volume ≥ $5k, ≥30 transactions, pair age ≤30 days.</p>';
         var candidates = st.candidates.filter(function (t) {
           return !st.term || (t.name + t.symbol + t.contract).toLowerCase().indexOf(st.term.toLowerCase()) > -1;
@@ -191,7 +191,7 @@
       })
       .then(function (j) {
         if (!Array.isArray(j.candidates)) throw new Error(j.error || "Candidate feed unavailable");
-        st.candidates = j.candidates; st.earlyScanned = j.scanned || 0;
+        st.candidates = j.candidates; st.earlyScanned = j.scanned || 0; st.earlySources = Array.isArray(j.sources) ? j.sources : [];
         st.earlyUpdatedAt = j.updatedAt || null; st.earlyStale = j.stale ? (j.error || "unknown error") : "";
         st.earlyLoaded = true;
       })
