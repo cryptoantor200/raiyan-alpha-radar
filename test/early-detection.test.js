@@ -29,7 +29,8 @@ global.fetch = async url => {
     return json([
       { chainId: "bsc", tokenAddress: candidateAddress, description: "Candidate", url: "https://dexscreener.com/bsc/candidate" },
       { chainId: "bsc", tokenAddress: alphaAddress, description: "Already listed" },
-      { chainId: "bsc", tokenAddress: quoteCandidate, description: "Quote-side token" }
+      { chainId: "bsc", tokenAddress: quoteCandidate, description: "Quote-side token" },
+      { chainId: "bsc", tokenAddress: lowLiquidityCandidate, description: "Low liquidity watchlist" }
     ]);
   }
   if (url.includes("/token-boosts/latest/v1")) {
@@ -109,7 +110,7 @@ function request(pathname) {
   assert.equal(result.diagnostics.bscProfiles, 5);
   assert.equal(result.diagnostics.validBscContracts, 5);
   assert.equal(result.diagnostics.excludedAlphaContracts, 1);
-  assert.equal(result.diagnostics.uniqueCandidates, 3);
+  assert.equal(result.diagnostics.uniqueCandidates, 4);
   assert.deepEqual(result.diagnostics.feeds.map(x => x.status), ["ok", "ok", "ok", "ok"]);
   assert.equal(result.diagnostics.market.pairsReturned, 5);
   assert.equal(result.diagnostics.market.matchedBasePairs, 4);
