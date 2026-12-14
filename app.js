@@ -119,6 +119,7 @@
                     ', age ' + (bp.ageHours === null ? 'unknown' : esc(bp.ageHours) + 'h') : '') + '</div>';
               }).join('') + '</div>';
             }
+          }
         }
         var candidates = st.candidates.filter(function (t) {
           return !st.term || (t.name + t.symbol + t.contract).toLowerCase().indexOf(st.term.toLowerCase()) > -1;
