@@ -153,7 +153,30 @@ function request(pathname) {
   assert.ok(result.candidates.some(x => x.contract === boostedCandidate));
   assert.ok(result.candidates.some(x => x.contract === geckoCandidate));
   assert.equal(result.candidates.find(x => x.contract === geckoCandidate).name, "Gecko Candidate");
-  console.log("Early Detection integration checks passed: multi-feed discovery, Alpha exclusion, quote-side rejection, thresholds, and pair selection.");
+
+  const manual = await request("/api/contract-review?address=" + candidateAddress);
+  assert.equal(manual.status, 200, manual.body);
+  const manualResult = JSON.parse(manual.body);
+  assert.equal(manualResult.ok, true);
+  assert.equal(manualResult.alphaListed, false);
+  assert.equal(manualResult.passedMarketFilters, true);
+  assert.equal(manualResult.eligiblePreAlpha, true);
+  assert.equal(manualResult.pairCount, 2);
+  assert.equal(manualResult.bestPair.volume24h, 12000);
+  assert.ok(manualResult.discoverySources.includes("profiles"));
+  assert.ok(manualResult.discoverySources.includes("GeckoTerminal new pools"));
+
+  const quoteOnly = await request("/api/contract-review?address=" + quoteCandidate);
+  assert.equal(quoteOnly.status, 200, quoteOnly.body);
+  const quoteReview = JSON.parse(quoteOnly.body);
+  assert.equal(quoteReview.pairCount, 0);
+  assert.equal(quoteReview.passedMarketFilters, false);
+  assert.ok(quoteReview.reasons.includes("No matching BSC pair with this token as the base token"));
+
+  const invalid = await request("/api/contract-review?address=not-a-contract");
+  assert.equal(invalid.status, 400);
+  console.log("Early Detection integration checks passed: discovery feeds, thresholds, pair selection, and manual contract review.");
+
   fs.rmSync(dataDir, { recursive: true, force: true });
   process.exit(0);
 })().catch(error => {

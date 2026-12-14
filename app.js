@@ -5,7 +5,8 @@
     tokens: [], candidates: [], watchlist: [], walletResults: [], tab: "alpha", term: "", limit: 60,
     loading: false, loaded: false, earlyLoading: false, earlyLoaded: false,
     earlyErr: "", earlyStale: "", earlyUpdatedAt: null, earlyScanned: 0, earlySources: [], earlyDiagnostics: null, walletLoaded: false, walletLoading: false, walletErr: "", walletFrom: 0, walletTo: 0,
-    err: "", stale: "", updatedAt: null, baselineAt: null, firstRun: false
+    err: "", stale: "", updatedAt: null, baselineAt: null, firstRun: false,
+    contractInput: "", contractReview: null, contractReviewLoading: false, contractReviewError: ""
   };
   var REFRESH_MS = 5 * 60 * 1000;
 
@@ -41,6 +42,53 @@
       '<div class="ca"><span class="mono">' + esc(sh(t.contract)) + '</span><button class="btn g" data-copy="' + esc(t.contract) + '">Copy</button></div>' +
       (t.pairUrl ? '<p class="note"><a class="lk" href="' + esc(t.pairUrl) + '" target="_blank" rel="noopener noreferrer">View DEX pair</a> · ' + esc(t.dex) + '</p>' : '') +
       '</article>';
+  }
+
+  function manualReviewHtml() {
+    var html = '<section class="card" style="margin:14px 0"><h3 style="margin:0 0 8px">Manual BSC Contract Review</h3>' +
+      '<p class="note">Paste any BSC token contract to check Alpha status, discovery feeds and live DEX pair filters.</p>' +
+      '<div class="ca"><input id="manual-contract" aria-label="BSC contract address" placeholder="0x..." value="' + esc(st.contractInput) +
+      '" autocomplete="off" spellcheck="false" style="min-width:0;flex:1;width:100%;background:transparent;border:0;outline:0;color:inherit;padding:8px">' +
+      '<button class="btn" data-act="contract-review" ' + (st.contractReviewLoading ? "disabled" : "") + '>' +
+      (st.contractReviewLoading ? "Checking…" : "Check") + '</button></div>';
+    if (st.contractReviewError) html += '<p class="note" style="color:#ff9b8f;margin:10px 0 0">' + esc(st.contractReviewError) + '</p>';
+    var r = st.contractReview;
+    if (r) {
+      html += '<div style="margin-top:12px"><div class="chips"><span class="badge ' + (r.alphaListed ? "c" : "u") + '">' +
+        (r.alphaListed ? "ALPHA LISTED" : "NOT ON ALPHA LIST") + '</span><span class="badge ' + (r.eligiblePreAlpha ? "n" : "u") + '">' +
+        (r.eligiblePreAlpha ? "PASSES RADAR FILTERS" : "NOT QUALIFIED") + '</span></div>';
+      html += '<p class="note" style="margin-top:10px">Discovery source: ' +
+        (r.discoverySources.length ? esc(r.discoverySources.join(", ")) : "Not found in current discovery feeds") + '</p>';
+      if (r.bestPair) {
+        var p = r.bestPair;
+        html += '<dl class="meta"><div><dt>Liquidity</dt><dd>$' + Number(p.liquidityUsd).toLocaleString() + '</dd></div>' +
+          '<div><dt>24h volume</dt><dd>$' + Number(p.volume24h).toLocaleString() + '</dd></div>' +
+          '<div><dt>24h transactions</dt><dd>' + Number(p.txns24h).toLocaleString() + '</dd></div>' +
+          '<div><dt>Pair age</dt><dd>' + (p.ageHours === null ? "Unavailable" : esc(p.ageHours) + " hours") + '</dd></div>' +
+          '<div><dt>Matching BSC base pairs</dt><dd>' + Number(r.pairCount) + '</dd></div><div><dt>DEX</dt><dd>' + esc(p.dex) + '</dd></div></dl>';
+        if (p.pairUrl) html += '<p class="note" style="margin-top:10px"><a class="lk" href="' + esc(p.pairUrl) +
+          '" target="_blank" rel="noopener noreferrer">View best DEX pair</a></p>';
+      } else html += '<p class="note" style="margin-top:10px">No matching BSC pair was found with this token as the base token.</p>';
+      html += '<p class="note" style="margin-top:10px"><b>Review:</b> ' + esc(r.reasons.join("; ")) + '<br>Checked ' + fd(Date.parse(r.checkedAt)) + '</p>';
+      html += '<p class="note">Discovery feed checks: ' + r.discoveryFeeds.map(function (f) {
+        return esc(f.name) + ": " + (f.status === "error" ? "ERROR" : (f.found ? "FOUND" : "not found"));
+      }).join(" · ") + '</p></div>';
+    }
+    return html + '</section>';
+  }
+
+  function reviewContract() {
+    st.contractInput = $("manual-contract") ? $("manual-contract").value.trim() : st.contractInput.trim();
+    st.contractReviewError = ""; st.contractReview = null;
+    if (!/^0x[a-f0-9]{40}$/i.test(st.contractInput)) { st.contractReviewError = "Enter a valid BSC contract address."; draw(); return; }
+    st.contractReviewLoading = true; draw();
+    fetch("/api/contract-review?address=" + encodeURIComponent(st.contractInput), { cache: "no-store", headers: { Accept: "application/json" } })
+      .then(function (response) { return response.json().then(function (data) {
+        if (!response.ok || !data.ok) throw new Error(data.error || "Contract review failed"); return data;
+      }); })
+      .then(function (data) { st.contractReview = data; })
+      .catch(function (error) { st.contractReviewError = error.message; })
+      .then(function () { st.contractReviewLoading = false; draw(); });
   }
 
   function card(t, i) {
@@ -81,6 +129,7 @@
     var html = "";
     if (st.tab === "early") {
       html = '<div class="warn"><b>Unverified BSC activity signals.</b> These are DEX Screener profile-listed tokens with recent market activity, not Binance Alpha predictions or confirmed listings. Verify contracts and risks independently.</div>';
+      html += manualReviewHtml();
       if (st.earlyErr && !st.earlyLoaded) {
         html += '<div class="err">Could not load candidate signals: ' + esc(st.earlyErr) +
           '<br><button class="btn" data-act="early-refresh">Try again</button></div>';
@@ -274,13 +323,15 @@
       history.replaceState(null, "", "#" + st.tab); draw();
       if (st.tab === "early") loadEarly();
       if (st.tab === "wallet") loadWallet();
-    } else if (c.dataset.act === "early-refresh") loadEarly();
+    } else if (c.dataset.act === "contract-review") reviewContract();
+    else if (c.dataset.act === "early-refresh") loadEarly();
     else if (c.dataset.act === "more") { st.limit += 60; draw(); }
     else if (c.dataset.act === "refresh" || c.id === "rf") load();
     else if (c.dataset.id) openT(c.dataset.id);
   });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") closeT();
+    else if (e.key === "Enter" && e.target.id === "manual-contract") { e.preventDefault(); reviewContract(); }
     else if (e.key === "Enter" && e.target.classList.contains("card")) e.target.click();
   });
   document.addEventListener("error", function (e) {
