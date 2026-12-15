@@ -123,11 +123,9 @@ function createAlphaArrivalStream(options) {
   function start() {
     if (!stopped) return;
     stopped = false;
-    // Establish a baseline before subscribing on first run. On later runs this
-    // catches up any blocks missed while the process was offline.
-    Promise.resolve().then(() => monitor.poll()).catch(error => {
-      console.error("Alpha arrival startup catch-up failed:", error.message);
-    }).finally(connect);
+    // Subscribe immediately so live transfers are captured even if historical
+    // eth_getLogs catch-up is rate-limited or temporarily unavailable.
+    connect();
   }
 
   function stop() {
