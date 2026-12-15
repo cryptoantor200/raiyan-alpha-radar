@@ -230,17 +230,41 @@
         if (arrivals.lastError) html += '<p class="note" style="color:#ff9b8f">Last scan error: ' + esc(arrivals.lastError) + '</p>';
         html += '<p class="note">Proxy: <span class="mono">' + esc(arrivals.proxyAddress) + '</span>. Detection means a BEP-20 Transfer event entered this address; it is an early on-chain clue, not confirmation of an upcoming listing.</p></article>';
         if (!arrivals.tokens.length) html += '<div class="empty">No incoming token transfers detected since monitoring started. New detections will be saved here automatically.</div>';
-        else html += '<div class="list">' + arrivals.tokens.map(function(t) {
-          var latest = t.events && t.events[0];
-          var card = '<article class="card"><div class="nm">' + esc(t.name || 'Unknown token') + (t.symbol ? ' <span class="sym">' + esc(t.symbol) + '</span>' : '') + '</div>';
-          card += '<div class="chips"><span class="badge n">DETECTED</span><span class="badge">BSC</span></div>';
-          card += '<p class="note mono">' + esc(t.contract) + '</p><dl class="meta"><div><dt>First detected block</dt><dd>' + Number(t.firstDetectedBlock || 0).toLocaleString() + '</dd></div><div><dt>Inbound transfers</dt><dd>' + Number(t.inboundCount || 0).toLocaleString() + '</dd></div><div><dt>First detected</dt><dd>' + fd(Date.parse(t.firstDetectedAt)) + '</dd></div></dl>';
-          if (latest) {
-            card += '<p class="note">Latest amount: <b>' + esc(latest.amount === null ? latest.rawAmount + ' raw units' : latest.amount) + '</b><br>From: <span class="mono">' + esc(latest.from) + '</span><br>To Alpha proxy: <span class="mono">' + esc(latest.to) + '</span><br>Block: ' + Number(latest.blockNumber).toLocaleString() + '</p>';
-            if (latest.txHash) card += '<p class="note"><a class="lk" href="https://bscscan.com/tx/' + esc(latest.txHash) + '" target="_blank" rel="noopener noreferrer">View transaction on BscScan</a></p>';
+        else {
+          var alphaContracts = Object.create(null);
+          (st.tokens || []).forEach(function (listed) {
+            if (listed.contract) alphaContracts[String(listed.contract).toLowerCase()] = listed;
+          });
+          var alphaListReady = st.loaded;
+          var arrivalRows = arrivals.tokens.map(function(t) {
+            var listed = alphaContracts[String(t.contract || '').toLowerCase()];
+            return { token: t, listed: listed, possibleNew: alphaListReady && !listed };
+          });
+          var possibleNew = arrivalRows.filter(function(row) { return row.possibleNew; });
+          var alreadyListed = arrivalRows.filter(function(row) { return !!row.listed; });
+          function arrivalCards(rows) {
+            if (!rows.length) return '<div class="empty">No tokens in this section.</div>';
+            return '<div class="list">' + rows.map(function(row) {
+              var t = row.token, latest = t.events && t.events[0];
+              var status = !alphaListReady ? '<span class="badge u">ALPHA LIST CHECK UNAVAILABLE</span>' :
+                (row.listed ? '<span class="badge">ALREADY ON ALPHA</span>' : '<span class="badge n">POSSIBLE NEW ALPHA</span>');
+              var card = '<article class="card"><div class="nm">' + esc(t.name || 'Unknown token') + (t.symbol ? ' <span class="sym">' + esc(t.symbol) + '</span>' : '') + '</div>';
+              card += '<div class="chips">' + status + '<span class="badge">BSC · DETECTED</span></div>';
+              card += '<p class="note mono">' + esc(t.contract) + '</p><dl class="meta"><div><dt>First detected block</dt><dd>' + Number(t.firstDetectedBlock || 0).toLocaleString() + '</dd></div><div><dt>Inbound transfers</dt><dd>' + Number(t.inboundCount || 0).toLocaleString() + '</dd></div><div><dt>First detected</dt><dd>' + fd(Date.parse(t.firstDetectedAt)) + '</dd></div></dl>';
+              if (latest) {
+                card += '<p class="note">Latest amount: <b>' + esc(latest.amount === null ? latest.rawAmount + ' raw units' : latest.amount) + '</b><br>From: <span class="mono">' + esc(latest.from) + '</span><br>To Alpha proxy: <span class="mono">' + esc(latest.to) + '</span><br>Block: ' + Number(latest.blockNumber).toLocaleString() + '</p>';
+                if (latest.txHash) card += '<p class="note"><a class="lk" href="https://bscscan.com/tx/' + esc(latest.txHash) + '" target="_blank" rel="noopener noreferrer">View transaction on BscScan</a></p>';
+              }
+              return card + '</article>';
+            }).join('') + '</div>';
           }
-          return card + '</article>';
-        }).join('') + '</div>';
+          html += '<article class="card"><div class="chips"><span class="badge n">POSSIBLE NEW ALPHA</span></div><dl class="meta"><div><dt>Not matched in current Alpha list</dt><dd>' + possibleNew.length + '</dd></div><div><dt>Already on Alpha</dt><dd>' + alreadyListed.length + '</dd></div></dl><p class="note">New-contract signals are identified by comparing each detected contract with Binance’s current public Alpha token list. A missing match is a clue to review, not a confirmed upcoming listing.</p></article>';
+          html += '<h3 style="margin:18px 0 8px">Possible New Alpha</h3>';
+          if (!alphaListReady) html += '<div class="warn">Current Alpha token list is still loading. Status labels will appear when it is available.</div>';
+          html += arrivalCards(possibleNew);
+          html += '<h3 style="margin:18px 0 8px">Already on Alpha</h3>' + arrivalCards(alreadyListed);
+          html += '<h3 style="margin:18px 0 8px">All detected contracts</h3>' + arrivalCards(arrivalRows.filter(function(row) { return !row.possibleNew && !row.listed; }));
+        }
       }
     } else if (st.tab === "token-history") {
       html = '<div class="warn"><b>Token → Binance Alpha proxy history · BSC only.</b> Enter any BEP-20 contract to inspect direct transfers into or out of the public Alpha proxy. This is not a scan of every private Binance Wallet address.</div>';
