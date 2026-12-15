@@ -132,7 +132,6 @@ function createAlphaArrivalStream(options) {
     stopped = true;
     if (reconnectTimer) clearTimeout(reconnectTimer);
     reconnectTimer = null;
-    eventTimer = null;
     const ws = socket;
     socket = null;
     subscriptionId = null;
