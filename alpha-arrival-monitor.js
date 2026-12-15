@@ -206,7 +206,8 @@ function createAlphaArrivalMonitor(options) {
         }
         if (waitingForRpcHead) { pausedForRpcHead = true; break; }
         if (!Array.isArray(logs)) throw new Error("BSC RPC returned invalid Transfer logs");
-        await ingestLogs(logs);
+        const ingested = await ingestLogs(logs);
+        found += ingested.detected;
         state.lastScannedBlock = end;
         state.lastScanAt = new Date().toISOString();
         state.lastError = null;
