@@ -616,3 +616,4 @@
   draw();
   load();
   if (st.tab === "early") loadEarly();
+})();
