@@ -40,7 +40,7 @@ test("Alpha arrival stream subscribes to inbound proxy Transfer events and catch
   try {
     stream.start();
     await pause(0);
-    assert.equal(polls, 1);
+    assert.equal(polls, 0);
     assert.equal(FakeWebSocket.instances.length, 1);
 
     const ws = FakeWebSocket.instances[0];
@@ -53,7 +53,7 @@ test("Alpha arrival stream subscribes to inbound proxy Transfer events and catch
 
     ws.message({ jsonrpc: "2.0", id: ws.sent[0].id, result: "subscription-1" });
     await pause(0);
-    assert.equal(polls, 2);
+    assert.equal(polls, 1);
     assert.equal(stream.getStatus().subscribed, true);
 
     ws.message({
@@ -61,7 +61,7 @@ test("Alpha arrival stream subscribes to inbound proxy Transfer events and catch
       params: { subscription: "subscription-1", result: { transactionHash: "0xabc" } }
     });
     await pause(10);
-    assert.equal(polls, 2);
+    assert.equal(polls, 1);
     assert.equal(received.length, 1);
     assert.equal(received[0].transactionHash, "0xabc");
   } finally {
