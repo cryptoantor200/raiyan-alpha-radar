@@ -263,7 +263,7 @@
           if (!alphaListReady) html += '<div class="warn">Current Alpha token list is still loading. Status labels will appear when it is available.</div>';
           html += arrivalCards(possibleNew);
           html += '<h3 style="margin:18px 0 8px">Already on Alpha</h3>' + arrivalCards(alreadyListed);
-          html += '<h3 style="margin:18px 0 8px">All detected contracts</h3>' + arrivalCards(arrivalRows.filter(function(row) { return !row.possibleNew && !row.listed; }));
+          html += '<h3 style="margin:18px 0 8px">All detected contracts</h3>' + arrivalCards(arrivalRows);
         }
       }
     } else if (st.tab === "token-history") {
