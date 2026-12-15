@@ -110,6 +110,56 @@ function createAlphaArrivalMonitor(options) {
     };
   }
 
+  async function ingestLogs(logs) {
+    load();
+    if (!Array.isArray(logs)) throw new Error("Invalid WebSocket Transfer logs");
+    let found = 0;
+    for (const log of logs) {
+      if (!log || !Array.isArray(log.topics) || log.topics.length < 3 ||
+          String(log.topics[0]).toLowerCase() !== TRANSFER_TOPIC ||
+          !/^0x[a-f0-9]{40}$/i.test(log.address || "")) continue;
+      const contract = log.address.toLowerCase();
+      const from = "0x" + String(log.topics[1]).slice(-40).toLowerCase();
+      const to = "0x" + String(log.topics[2]).slice(-40).toLowerCase();
+      if (to !== PROXY) continue;
+      let raw;
+      try { raw = BigInt(log.data); } catch (e) { continue; }
+      if (raw <= 0n) continue;
+      const txHash = typeof log.transactionHash === "string" ? log.transactionHash : "";
+      const logIndex = Number.parseInt(log.logIndex || "0x0", 16) || 0;
+      const key = txHash + ":" + logIndex;
+      let token = state.tokens.find(item => item.contract === contract);
+      if (!token) {
+        const meta = await metadata(contract);
+        token = {
+          contract, name: meta.name || "Unknown token", symbol: meta.symbol || "",
+          decimals: meta.decimals, firstDetectedAt: new Date().toISOString(),
+          firstDetectedBlock: Number.parseInt(log.blockNumber || "0x0", 16) || 0,
+          inboundCount: 0, totalInboundRaw: "0", events: []
+        };
+        state.tokens.unshift(token);
+      }
+      if (token.events.some(event => event.key === key)) continue;
+      token.inboundCount++;
+      token.totalInboundRaw = (BigInt(token.totalInboundRaw) + raw).toString();
+      token.events.unshift({
+        key, from, to, rawAmount: raw.toString(),
+        amount: token.decimals === null ? null : formatUnits(raw, token.decimals),
+        blockNumber: Number.parseInt(log.blockNumber || "0x0", 16) || 0,
+        txHash: txHash || null, logIndex
+      });
+      if (token.events.length > 100) token.events.length = 100;
+      found++;
+    }
+    state.tokens = state.tokens.slice(0, maxTokens);
+    if (found) {
+      state.lastScanAt = new Date().toISOString();
+      state.lastError = null;
+      save();
+    }
+    return { detected: found, tokens: state.tokens.length };
+  }
+
   async function poll() {
     if (inflight) return inflight;
     inflight = (async () => {
@@ -156,41 +206,7 @@ function createAlphaArrivalMonitor(options) {
         }
         if (waitingForRpcHead) { pausedForRpcHead = true; break; }
         if (!Array.isArray(logs)) throw new Error("BSC RPC returned invalid Transfer logs");
-        for (const log of logs) {
-          if (!log || !Array.isArray(log.topics) || log.topics.length < 3 || !/^0x[a-f0-9]{40}$/i.test(log.address || "")) continue;
-          const contract = log.address.toLowerCase();
-          const from = "0x" + String(log.topics[1]).slice(-40).toLowerCase();
-          const to = "0x" + String(log.topics[2]).slice(-40).toLowerCase();
-          if (to !== PROXY) continue;
-          let raw;
-          try { raw = BigInt(log.data); } catch (e) { continue; }
-          if (raw <= 0n) continue;
-          const txHash = typeof log.transactionHash === "string" ? log.transactionHash : "";
-          const logIndex = Number.parseInt(log.logIndex || "0x0", 16) || 0;
-          const key = txHash + ":" + logIndex;
-          let token = state.tokens.find(item => item.contract === contract);
-          if (!token) {
-            const meta = await metadata(contract);
-            token = {
-              contract, name: meta.name || "Unknown token", symbol: meta.symbol || "",
-              decimals: meta.decimals, firstDetectedAt: new Date().toISOString(),
-              firstDetectedBlock: Number.parseInt(log.blockNumber || "0x0", 16) || 0,
-              inboundCount: 0, totalInboundRaw: "0", events: []
-            };
-            state.tokens.unshift(token);
-          }
-          if (token.events.some(event => event.key === key)) continue;
-          token.inboundCount++;
-          token.totalInboundRaw = (BigInt(token.totalInboundRaw) + raw).toString();
-          token.events.unshift({
-            key, from, to, rawAmount: raw.toString(),
-            amount: token.decimals === null ? null : formatUnits(raw, token.decimals),
-            blockNumber: Number.parseInt(log.blockNumber || "0x0", 16) || 0,
-            txHash: txHash || null, logIndex
-          });
-          if (token.events.length > 100) token.events.length = 100;
-          found++;
-        }
+        await ingestLogs(logs);
         state.lastScannedBlock = end;
         state.lastScanAt = new Date().toISOString();
         state.lastError = null;
@@ -229,7 +245,7 @@ function createAlphaArrivalMonitor(options) {
     timer = null;
   }
 
-  return { poll, getState, start, stop };
+  return { poll, ingestLogs, getState, start, stop };
 }
 
 module.exports = { createAlphaArrivalMonitor, PROXY, TRANSFER_TOPIC };
