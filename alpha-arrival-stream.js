@@ -14,8 +14,7 @@ function createAlphaArrivalStream(options) {
   const url = opts.url || process.env.BSC_LOGS_WS_URL || "wss://bsc-rpc.publicnode.com";
   const reconnectMinMs = Math.max(1000, Number(opts.reconnectMinMs) || 5000);
   const reconnectMaxMs = Math.max(reconnectMinMs, Number(opts.reconnectMaxMs) || 60000);
-  const debounceMs = Math.max(0, Number(opts.debounceMs) || 400);
-  let socket = null, reconnectTimer = null, eventTimer = null;
+  let socket = null, reconnectTimer = null;
   let stopped = true, reconnectDelay = reconnectMinMs, subscriptionId = null;
   let requestId = 0;
 
@@ -42,8 +41,7 @@ function createAlphaArrivalStream(options) {
   function scheduleEventCatchUp() {
     if (eventTimer) return;
     eventTimer = setTimeout(() => {
-      eventTimer = null;
-      catchUp("event");
+        catchUp("event");
     }, debounceMs);
     if (eventTimer.unref) eventTimer.unref();
   }
@@ -102,7 +100,9 @@ function createAlphaArrivalStream(options) {
 
       if (payload.method === "eth_subscription" && payload.params &&
           payload.params.subscription === subscriptionId && payload.params.result) {
-        scheduleEventCatchUp();
+        Promise.resolve().then(() => monitor.ingestLogs([payload.params.result])).catch(error => {
+          console.error("Alpha arrival WebSocket event processing failed:", error.message);
+        });
       }
     });
 
@@ -123,19 +123,15 @@ function createAlphaArrivalStream(options) {
   function start() {
     if (!stopped) return;
     stopped = false;
-    // Establish a baseline before subscribing on first run. On later runs this
-    // catches up any blocks missed while the process was offline.
-    Promise.resolve().then(() => monitor.poll()).catch(error => {
-      console.error("Alpha arrival startup catch-up failed:", error.message);
-    }).finally(connect);
+    // Subscribe immediately so live transfers are captured even if historical
+    // eth_getLogs catch-up is rate-limited or temporarily unavailable.
+    connect();
   }
 
   function stop() {
     stopped = true;
     if (reconnectTimer) clearTimeout(reconnectTimer);
-    if (eventTimer) clearTimeout(eventTimer);
     reconnectTimer = null;
-    eventTimer = null;
     const ws = socket;
     socket = null;
     subscriptionId = null;

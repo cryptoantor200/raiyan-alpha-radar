@@ -31,7 +31,8 @@ class FakeWebSocket {
 test("Alpha arrival stream subscribes to inbound proxy Transfer events and catches up on notifications", async () => {
   FakeWebSocket.instances.length = 0;
   let polls = 0;
-  const monitor = { poll: async () => { polls++; return {}; } };
+  const received = [];
+  const monitor = { poll: async () => { polls++; return {}; }, ingestLogs: async logs => { received.push(...logs); } };
   const stream = createAlphaArrivalStream({
     monitor, WebSocket: FakeWebSocket, url: "wss://bsc.example",
     debounceMs: 1, reconnectMinMs: 10000
@@ -39,7 +40,7 @@ test("Alpha arrival stream subscribes to inbound proxy Transfer events and catch
   try {
     stream.start();
     await pause(0);
-    assert.equal(polls, 1);
+    assert.equal(polls, 0);
     assert.equal(FakeWebSocket.instances.length, 1);
 
     const ws = FakeWebSocket.instances[0];
@@ -52,7 +53,7 @@ test("Alpha arrival stream subscribes to inbound proxy Transfer events and catch
 
     ws.message({ jsonrpc: "2.0", id: ws.sent[0].id, result: "subscription-1" });
     await pause(0);
-    assert.equal(polls, 2);
+    assert.equal(polls, 1);
     assert.equal(stream.getStatus().subscribed, true);
 
     ws.message({
@@ -60,7 +61,9 @@ test("Alpha arrival stream subscribes to inbound proxy Transfer events and catch
       params: { subscription: "subscription-1", result: { transactionHash: "0xabc" } }
     });
     await pause(10);
-    assert.equal(polls, 3);
+    assert.equal(polls, 1);
+    assert.equal(received.length, 1);
+    assert.equal(received[0].transactionHash, "0xabc");
   } finally {
     stream.stop();
   }
