@@ -117,8 +117,7 @@
   function draw() {
     var nNew = st.tokens.filter(function (t) { return t.isNew; }).length;
     $("s1").textContent = st.loaded ? st.tokens.length : "\u2026";
-    $("s2").textContent = st.loaded ? nNew : "\u2026";
-    $("s3").textContent = st.earlyLoaded ? st.candidates.length : "N/A";
+    $("s2").textContent = st.loaded ? nNew : "\u2026";    $("s3").textContent = st.earlyLoaded ? st.candidates.length : "N/A";
     $("n1").textContent = st.loaded ? st.tokens.length + " on Alpha" : "";
     $("n2").textContent = st.loaded ? nNew + " new" : "";
     $("rf").disabled = st.loading;
@@ -237,11 +236,26 @@
           });
           var alphaListReady = st.loaded;
           var arrivalRows = arrivals.tokens.map(function(t) {
-            var listed = alphaContracts[String(t.contract || '').toLowerCase()];
-            return { token: t, listed: listed, possibleNew: alphaListReady && !listed };
+            var listed = alphaContracts[String(t.contract || '').toLowerCase()];            return { token: t, listed: listed, possibleNew: alphaListReady && !listed };
           });
           var possibleNew = arrivalRows.filter(function(row) { return row.possibleNew; });
           var alreadyListed = arrivalRows.filter(function(row) { return !!row.listed; });
+          // Large-transfer folders are based on the normalized token amount of each
+          // inbound transfer, not USD value. Only possible-new contracts are included.
+          function latestTokenAmount(row) {
+            var ev = row.token.events && row.token.events[0];
+            if (!ev || ev.amount === null || ev.amount === undefined) return null;
+            var amount = Number(ev.amount);
+            return Number.isFinite(amount) ? amount : null;
+          }
+          var large300kTo1m = possibleNew.filter(function(row) {
+            var amount = latestTokenAmount(row);
+            return amount !== null && amount >= 300000 && amount < 1000000;
+          });
+          var large1mPlus = possibleNew.filter(function(row) {
+            var amount = latestTokenAmount(row);
+            return amount !== null && amount >= 1000000;
+          });
           function arrivalCards(rows) {
             if (!rows.length) return '<div class="empty">No tokens in this section.</div>';
             return '<div class="list">' + rows.map(function(row) {
@@ -262,6 +276,12 @@
           html += '<h3 style="margin:18px 0 8px">Possible New Alpha</h3>';
           if (!alphaListReady) html += '<div class="warn">Current Alpha token list is still loading. Status labels will appear when it is available.</div>';
           html += arrivalCards(possibleNew);
+          html += '<h3 style="margin:18px 0 8px">Large Possible New Alpha · 300K–1M tokens</h3>';
+          html += '<p class="note">Only possible-new contracts with a latest inbound transfer of at least 300,000 and less than 1,000,000 tokens appear here. Small transfers are excluded.</p>';
+          html += arrivalCards(large300kTo1m);
+          html += '<h3 style="margin:18px 0 8px">Large Possible New Alpha · 1M+ tokens</h3>';
+          html += '<p class="note">Only possible-new contracts with a latest inbound transfer of 1,000,000 tokens or more appear here.</p>';
+          html += arrivalCards(large1mPlus);
           html += '<h3 style="margin:18px 0 8px">Already on Alpha</h3>' + arrivalCards(alreadyListed);
           html += '<h3 style="margin:18px 0 8px">All detected contracts</h3>' + arrivalCards(arrivalRows);
         }
@@ -357,8 +377,7 @@
                 (cc.decimals !== null ? ' · decimals: ' + Number(cc.decimals) : '') +
                 (cc.totalSupplyRaw ? ' · raw totalSupply: ' + esc(cc.totalSupplyRaw) : '') + '</div>';
               if (cc.ownerAddress) cardHtml += '<div class="note">owner(): <span class="mono">' + esc(cc.ownerAddress) + '</span></div>';
-              if (cc.proxyImplementation) cardHtml += '<div class="note">Proxy implementation: <span class="mono">' + esc(cc.proxyImplementation) + '</span></div>';
-            }
+              if (cc.proxyImplementation) cardHtml += '<div class="note">Proxy implementation: <span class="mono">' + esc(cc.proxyImplementation) + '</span></div>';            }
             if (t.pairUrl) cardHtml += '<p class="note"><a class="lk" href="' + esc(t.pairUrl) + '" target="_blank" rel="noopener noreferrer">View DEX pair</a></p>';
             return cardHtml + '</article>';
           }).join("") + '</div>';
@@ -477,7 +496,6 @@
       .catch(function(e) { st.autoArrivalError = e.message; })
       .then(function() { st.autoArrivalLoading = false; draw(); });
   }
-
   function scanTokenHistory() {
     st.tokenHistoryContract = $("token-history-contract") ? $("token-history-contract").value.trim() : st.tokenHistoryContract.trim();
     st.tokenHistoryFromBlock = $("token-history-from") ? $("token-history-from").value.trim() : st.tokenHistoryFromBlock.trim();
@@ -598,19 +616,3 @@
   draw();
   load();
   if (st.tab === "early") loadEarly();
-  if (st.tab === "wallet") loadWallet();
-  if (st.tab === "alpha-flow") loadAlphaFlows();
-  if (st.tab === "owner-exchange") loadOwnerExchangeFlows();
-  if (st.tab === "auto-arrival") loadAutoArrivals();
-  setInterval(function () {
-    if (!document.hidden) {
-      load();
-      if (st.tab === "early") loadEarly();
-      if (st.tab === "wallet") loadWallet();
-      if (st.tab === "alpha-flow") loadAlphaFlows();
-      if (st.tab === "owner-exchange") loadOwnerExchangeFlows();
-      if (st.tab === "auto-arrival") loadAutoArrivals();
-    }
-  }, REFRESH_MS);
-  setInterval(function () { if (!document.hidden && st.tab === "auto-arrival") loadAutoArrivals(); }, 30000);
-})();
