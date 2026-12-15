@@ -250,7 +250,7 @@
           }
           var large300kTo1m = possibleNew.filter(function(row) {
             var amount = latestTokenAmount(row);
-            return amount !== null && amount >= 300000 && amount < 1000000;
+            return amount !== null && amount >= 50000 && amount < 1000000;
           });
           var large1mPlus = possibleNew.filter(function(row) {
             var amount = latestTokenAmount(row);
@@ -276,8 +276,8 @@
           html += '<h3 style="margin:18px 0 8px">Possible New Alpha</h3>';
           if (!alphaListReady) html += '<div class="warn">Current Alpha token list is still loading. Status labels will appear when it is available.</div>';
           html += arrivalCards(possibleNew);
-          html += '<h3 style="margin:18px 0 8px">Large Possible New Alpha · 300K–1M tokens</h3>';
-          html += '<p class="note">Only possible-new contracts with a latest inbound transfer of at least 300,000 and less than 1,000,000 tokens appear here. Small transfers are excluded.</p>';
+          html += '<h3 style="margin:18px 0 8px">Large Possible New Alpha · 50K–1M tokens</h3>';
+          html += '<p class="note">Only possible-new contracts with a latest inbound transfer of at least 50,000 and less than 1,000,000 tokens appear here. Small transfers are excluded.</p>';
           html += arrivalCards(large300kTo1m);
           html += '<h3 style="margin:18px 0 8px">Large Possible New Alpha · 1M+ tokens</h3>';
           html += '<p class="note">Only possible-new contracts with a latest inbound transfer of 1,000,000 tokens or more appear here.</p>';
