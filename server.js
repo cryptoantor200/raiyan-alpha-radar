@@ -567,7 +567,7 @@ http.createServer(async (req, res) => {
   if (url === "/api/alpha-arrivals") {
     const h = { ...SEC, "Content-Type": "application/json", "Cache-Control": "no-store" };
     res.writeHead(200, h);
-    res.end(JSON.stringify({ ok: true, ...alphaArrivalMonitor.getState() }));
+    res.end(JSON.stringify({ ok: true, ...alphaArrivalMonitor.getState(), stream: alphaArrivalStream.getStatus() }));
     return;
   }
   if (url === "/api/token-proxy-history") {
