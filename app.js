@@ -248,7 +248,7 @@
             var amount = Number(ev.amount);
             return Number.isFinite(amount) ? amount : null;
           }
-          var large300kTo1m = arrivalRows.filter(function(row) {
+          var large50kTo1m = arrivalRows.filter(function(row) {
             var amount = latestTokenAmount(row);
             return amount !== null && amount >= 50000 && amount < 1000000;
           });
@@ -276,10 +276,10 @@
           html += '<h3 style="margin:18px 0 8px">Possible New Alpha</h3>';
           if (!alphaListReady) html += '<div class="warn">Current Alpha token list is still loading. Status labels will appear when it is available.</div>';
           html += arrivalCards(possibleNew);
-          html += '<h3 style="margin:18px 0 8px">Large Possible New Alpha · 50K–1M tokens</h3>';
+          html += '<h3 style="margin:18px 0 8px">Large Inbound Transfers · 50K–1M tokens</h3>';
           html += '<p class="note">New and already-listed contracts appear here when their latest inbound transfer is 50,000–999,999 tokens. Small transfers are excluded.</p>';
-          html += arrivalCards(large300kTo1m);
-          html += '<h3 style="margin:18px 0 8px">Large Possible New Alpha · 1M+ tokens</h3>';
+          html += arrivalCards(large50kTo1m);
+          html += '<h3 style="margin:18px 0 8px">Large Inbound Transfers · 1M+ tokens</h3>';
           html += '<p class="note">New and already-listed contracts appear here when their latest inbound transfer is 1,000,000 tokens or more.</p>';
           html += arrivalCards(large1mPlus);
           html += '<h3 style="margin:18px 0 8px">Already on Alpha</h3>' + arrivalCards(alreadyListed);
