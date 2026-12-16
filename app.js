@@ -222,8 +222,8 @@
       if (st.autoArrivalError) html += '<div class="err">Monitor status unavailable: ' + esc(st.autoArrivalError) + '</div>';
       if (!arrivals) html += '<div class="empty">Loading automatic monitor status…</div>';
       else {
-        html += '<article class="card"><div class="chips"><span class="badge n">BACKGROUND SCAN</span><span class="badge">2-MINUTE INTERVAL</span></div>';
-        html += '<dl class="meta"><div><dt>Last scanned block</dt><dd>' + (arrivals.lastScannedBlock === null ? 'Starting…' : Number(arrivals.lastScannedBlock).toLocaleString()) + '</dd></div>';
+        html += '<article class="card"><div class="chips"><span class="badge n">LIVE WEBSOCKET</span><span class="badge">AUTO RECONNECT</span></div>';
+        html += '<dl class="meta"><div><dt>Live connection</dt><dd>' + (arrivals.stream && arrivals.stream.connected ? 'Connected' : 'Reconnecting / waiting') + '</dd></div><div><dt>Last scanned block</dt><dd>' + (arrivals.lastScannedBlock === null ? 'Starting…' : Number(arrivals.lastScannedBlock).toLocaleString()) + '</dd></div>';
         html += '<div><dt>Last scan</dt><dd>' + (arrivals.lastScanAt ? fd(Date.parse(arrivals.lastScanAt)) : 'Waiting for first scan') + '</dd></div>';
         html += '<div><dt>Detected token contracts</dt><dd>' + arrivals.tokens.length + '</dd></div></dl>';
         if (arrivals.lastError) html += '<p class="note" style="color:#ff9b8f">Last scan error: ' + esc(arrivals.lastError) + '</p>';
@@ -240,19 +240,19 @@
           });
           var possibleNew = arrivalRows.filter(function(row) { return row.possibleNew; });
           var alreadyListed = arrivalRows.filter(function(row) { return !!row.listed; });
-          // Large-transfer folders are based on the normalized token amount of each
-          // inbound transfer, not USD value. Only possible-new contracts are included.
+          // Large-transfer folders include BOTH possible-new and already-listed
+          // contracts. Thresholds use normalized token quantity, never USD value.
           function latestTokenAmount(row) {
             var ev = row.token.events && row.token.events[0];
             if (!ev || ev.amount === null || ev.amount === undefined) return null;
             var amount = Number(ev.amount);
             return Number.isFinite(amount) ? amount : null;
           }
-          var large300kTo1m = possibleNew.filter(function(row) {
+          var large50kTo1m = arrivalRows.filter(function(row) {
             var amount = latestTokenAmount(row);
             return amount !== null && amount >= 50000 && amount < 1000000;
           });
-          var large1mPlus = possibleNew.filter(function(row) {
+          var large1mPlus = arrivalRows.filter(function(row) {
             var amount = latestTokenAmount(row);
             return amount !== null && amount >= 1000000;
           });
@@ -276,11 +276,11 @@
           html += '<h3 style="margin:18px 0 8px">Possible New Alpha</h3>';
           if (!alphaListReady) html += '<div class="warn">Current Alpha token list is still loading. Status labels will appear when it is available.</div>';
           html += arrivalCards(possibleNew);
-          html += '<h3 style="margin:18px 0 8px">Large Possible New Alpha · 50K–1M tokens</h3>';
-          html += '<p class="note">Only possible-new contracts with a latest inbound transfer of at least 50,000 and less than 1,000,000 tokens appear here. Small transfers are excluded.</p>';
-          html += arrivalCards(large300kTo1m);
-          html += '<h3 style="margin:18px 0 8px">Large Possible New Alpha · 1M+ tokens</h3>';
-          html += '<p class="note">Only possible-new contracts with a latest inbound transfer of 1,000,000 tokens or more appear here.</p>';
+          html += '<h3 style="margin:18px 0 8px">Large Inbound Transfers · 50K–1M tokens</h3>';
+          html += '<p class="note">New and already-listed contracts appear here when their latest inbound transfer is 50,000–999,999 tokens. Small transfers are excluded.</p>';
+          html += arrivalCards(large50kTo1m);
+          html += '<h3 style="margin:18px 0 8px">Large Inbound Transfers · 1M+ tokens</h3>';
+          html += '<p class="note">New and already-listed contracts appear here when their latest inbound transfer is 1,000,000 tokens or more.</p>';
           html += arrivalCards(large1mPlus);
           html += '<h3 style="margin:18px 0 8px">Already on Alpha</h3>' + arrivalCards(alreadyListed);
           html += '<h3 style="margin:18px 0 8px">All detected contracts</h3>' + arrivalCards(arrivalRows);
@@ -616,4 +616,9 @@
   draw();
   load();
   if (st.tab === "early") loadEarly();
+  // Refresh only the saved monitor state while this tab is open. This does
+  // not trigger another blockchain scan; it simply displays newly saved events.
+  setInterval(function () {
+    if (st.tab === "auto-arrival" && !st.autoArrivalLoading) loadAutoArrivals();
+  }, 15000);
 })();

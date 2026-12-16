@@ -38,14 +38,6 @@ function createAlphaArrivalStream(options) {
     });
   }
 
-  function scheduleEventCatchUp() {
-    if (eventTimer) return;
-    eventTimer = setTimeout(() => {
-        catchUp("event");
-    }, debounceMs);
-    if (eventTimer.unref) eventTimer.unref();
-  }
-
   function connect() {
     if (stopped || socket) return;
     if (typeof WebSocketImpl !== "function") {
@@ -144,6 +136,7 @@ function createAlphaArrivalStream(options) {
     return {
       connected: !!socket && socket.readyState === 1 && !!subscriptionId,
       subscribed: !!subscriptionId,
+      reconnecting: !stopped && !socket,
       websocketUrl: url
     };
   }
