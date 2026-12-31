@@ -1,6 +1,6 @@
 // Raiyan Alpha Radar - Alpha intermediary transfer monitor (BSC)
 const http=require("http"),fs=require("fs"),path=require("path");
-const PORT=process.env.PORT||3000,ROOT=__dirname,RPC_URLS=["https://bsc-rpc.publicnode.com","https://bsc-dataseed.binance.org"];
+const PORT=process.env.PORT||3000,ROOT=__dirname,RPC_URLS=["https://bsc-dataseed.binance.org","https://bsc-dataseed1.binance.org","https://bsc-dataseed2.binance.org","https://bsc-dataseed3.binance.org","https://bsc-dataseed4.binance.org","https://bsc-rpc.1rpc.io","https://bsc-mainnet.public.blastapi.io","https://bsc.drpc.org"];
 const DEFAULT_FROM="0xb5893a55965a4a01c239f852d93ac47942415231",DEFAULT_TO="0x73D8bD54F7Cf5FAb43fE4Ef40A62D390644946Db";
 const TRANSFER_TOPIC="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const TYPES={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"application/javascript; charset=utf-8",".json":"application/json; charset=utf-8"};
