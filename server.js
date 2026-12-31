@@ -1,20 +1,15 @@
-// Minimal static server for the blank RaiyanAlpha71 website.
-const http = require("http");
-const fs = require("fs");
-const path = require("path");
-const PORT = process.env.PORT || 3000;
-const ROOT = __dirname;
-const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml" };
-http.createServer((req, res) => {
-  let pathname;
-  try { pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname); }
-  catch (_) { res.writeHead(400); return res.end("Bad request"); }
-  if (pathname === "/") pathname = "/index.html";
-  const file = path.resolve(ROOT, "." + pathname);
-  if (!file.startsWith(ROOT + path.sep) && file !== path.join(ROOT, "index.html")) { res.writeHead(403); return res.end("Forbidden"); }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(err.code === "ENOENT" ? 404 : 500); return res.end(err.code === "ENOENT" ? "Not found" : "Server error"); }
-    res.writeHead(200, { "Content-Type": TYPES[path.extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": "no-cache" });
-    res.end(data);
-  });
-}).listen(PORT, () => console.log("RaiyanAlpha71 blank website listening on " + PORT));
+// Raiyan Alpha Radar - Alpha intermediary transfer monitor (BSC)
+const http=require("http"),fs=require("fs"),path=require("path");
+const PORT=process.env.PORT||3000,ROOT=__dirname,RPC_URL=process.env.BSC_RPC_URL||"https://bsc-dataseed.binance.org/";
+const DEFAULT_FROM="0xb5893a55965a4a01c239f852d93ac47942415231",DEFAULT_TO="0x73D8bD54F7Cf5FAb43fE4Ef40A62D390644946Db";
+const TRANSFER_TOPIC="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const TYPES={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"application/javascript; charset=utf-8",".json":"application/json; charset=utf-8"};
+let config={from:DEFAULT_FROM,to:DEFAULT_TO},transfers=[],lastBlock=null,lastPoll=null,statusMessage="Starting monitor…",busy=false;
+async function rpc(method,params=[]){const response=await fetch(RPC_URL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error("RPC HTTP "+response.status);const data=await response.json();if(data.error)throw Error(data.error.message||"RPC error");return data.result}
+function topicAddress(a){return "0x"+a.toLowerCase().replace(/^0x/,"").padStart(64,"0")}
+function validAddress(a){return /^0x[a-fA-F0-9]{40}$/.test(a)}
+async function poll(){if(busy)return;busy=true;try{const latest=Number(BigInt(await rpc("eth_blockNumber")));if(lastBlock===null)lastBlock=Math.max(0,latest-3);const start=Math.max(lastBlock+1,latest-15);if(start<=latest){const logs=await rpc("eth_getLogs",[{fromBlock:"0x"+start.toString(16),toBlock:"0x"+latest.toString(16),topics:[TRANSFER_TOPIC,topicAddress(config.from),topicAddress(config.to)]}]);for(const log of logs){const raw=BigInt(log.data||"0x0");const item={tokenAddress:log.address,amountRaw:raw.toString(),amount:(Number(raw)/1e18).toLocaleString("en-US",{maximumFractionDigits:8}),blockNumber:Number(BigInt(log.blockNumber)),txHash:log.transactionHash,timestamp:new Date().toISOString()};if(!transfers.some(t=>t.txHash===item.txHash&&t.tokenAddress===item.tokenAddress))transfers.unshift(item)}transfers=transfers.slice(0,100);lastBlock=latest}lastPoll=new Date().toISOString();statusMessage="Connected to BNB Smart Chain RPC"}catch(e){statusMessage="RPC issue: "+e.message;lastPoll=new Date().toISOString()}finally{busy=false}}
+function sendJson(res,code,body){res.writeHead(code,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});res.end(JSON.stringify(body))}
+const server=http.createServer((req,res)=>{const url=new URL(req.url,"http://localhost");if(req.method==="GET"&&url.pathname==="/api/status")return sendJson(res,200,{status:statusMessage,lastPoll,lastBlock,config,chain:"BNB Smart Chain"});if(req.method==="GET"&&url.pathname==="/api/transfers")return sendJson(res,200,{transfers});if(req.method==="POST"&&url.pathname==="/api/config"){let body="";req.on("data",c=>{body+=c;if(body.length>5000)req.destroy()});req.on("end",()=>{try{const next=JSON.parse(body);if(!validAddress(next.from)||!validAddress(next.to))return sendJson(res,400,{error:"Enter two valid 0x addresses (40 hex characters)."});config={from:next.from,to:next.to};lastBlock=null;transfers=[];statusMessage="Addresses updated; monitoring…";poll().catch(()=>{});return sendJson(res,200,{ok:true,config})}catch(_){return sendJson(res,400,{error:"Invalid JSON"})}});return}
+let pathname=url.pathname==="/"?"/index.html":decodeURIComponent(url.pathname),file=path.resolve(ROOT,"."+pathname);if(!file.startsWith(ROOT+path.sep)){res.writeHead(403);return res.end("Forbidden")}fs.readFile(file,(err,data)=>{if(err){res.writeHead(err.code==="ENOENT"?404:500);return res.end(err.code==="ENOENT"?"Not found":"Server error")}res.writeHead(200,{"content-type":TYPES[path.extname(file).toLowerCase()]||"application/octet-stream","cache-control":"no-cache"});res.end(data)})});
+server.listen(PORT,()=>{console.log("Raiyan Alpha Radar monitoring server listening on "+PORT);poll().catch(()=>{});setInterval(()=>poll().catch(()=>{}),6000)});
