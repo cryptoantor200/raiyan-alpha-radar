@@ -1,6 +1,6 @@
 // Raiyan Alpha Radar - Alpha intermediary transfer monitor (BSC)
 const http=require("http"),fs=require("fs"),path=require("path");
-const PORT=process.env.PORT||3000,ROOT=__dirname,RPC_URL=process.env.BSC_RPC_URL||"https://bsc-dataseed.binance.org/";
+const PORT=process.env.PORT||3000,ROOT=__dirname,RPC_URL=process.env.BSC_RPC_URL||"https://bsc-rpc.publicnode.com";
 const DEFAULT_FROM="0xb5893a55965a4a01c239f852d93ac47942415231",DEFAULT_TO="0x73D8bD54F7Cf5FAb43fE4Ef40A62D390644946Db";
 const TRANSFER_TOPIC="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const TYPES={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"application/javascript; charset=utf-8",".json":"application/json; charset=utf-8"};
@@ -16,4 +16,4 @@ async function poll(){if(busy)return;busy=true;try{const latest=Number(BigInt(aw
 function sendJson(res,code,body){res.writeHead(code,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});res.end(JSON.stringify(body))}
 const server=http.createServer((req,res)=>{const url=new URL(req.url,"http://localhost");if(req.method==="GET"&&url.pathname==="/api/status")return sendJson(res,200,{status:statusMessage,lastPoll,lastBlock,config,chain:"BNB Smart Chain"});if(req.method==="GET"&&url.pathname==="/api/transfers")return sendJson(res,200,{transfers});if(req.method==="POST"&&url.pathname==="/api/config"){let body="";req.on("data",c=>{body+=c;if(body.length>5000)req.destroy()});req.on("end",()=>{try{const next=JSON.parse(body);if(!validAddress(next.from)||!validAddress(next.to))return sendJson(res,400,{error:"Enter two valid 0x addresses (40 hex characters)."});config={from:next.from,to:next.to};lastBlock=null;transfers=[];statusMessage="Addresses updated; monitoring…";poll().catch(()=>{});return sendJson(res,200,{ok:true,config})}catch(_){return sendJson(res,400,{error:"Invalid JSON"})}});return}
 let pathname=url.pathname==="/"?"/index.html":decodeURIComponent(url.pathname),file=path.resolve(ROOT,"."+pathname);if(!file.startsWith(ROOT+path.sep)){res.writeHead(403);return res.end("Forbidden")}fs.readFile(file,(err,data)=>{if(err){res.writeHead(err.code==="ENOENT"?404:500);return res.end(err.code==="ENOENT"?"Not found":"Server error")}res.writeHead(200,{"content-type":TYPES[path.extname(file).toLowerCase()]||"application/octet-stream","cache-control":"no-cache"});res.end(data)})});
-server.listen(PORT,()=>{console.log("Raiyan Alpha Radar monitoring server listening on "+PORT);poll().catch(()=>{});setInterval(()=>poll().catch(()=>{}),6000)});
+server.listen(PORT,()=>{console.log("Raiyan Alpha Radar monitoring server listening on "+PORT);poll().catch(()=>{});setInterval(()=>poll().catch(()=>{}),15000)});
