@@ -1,12 +1,12 @@
 // Raiyan Alpha Radar - Alpha intermediary transfer monitor (BSC)
 const http=require("http"),fs=require("fs"),path=require("path");
-const PORT=process.env.PORT||3000,ROOT=__dirname,RPC_URL="https://bsc-rpc.publicnode.com";
+const PORT=process.env.PORT||3000,ROOT=__dirname,RPC_URLS=["https://bsc-rpc.publicnode.com","https://bsc-dataseed.binance.org"];
 const DEFAULT_FROM="0xb5893a55965a4a01c239f852d93ac47942415231",DEFAULT_TO="0x73D8bD54F7Cf5FAb43fE4Ef40A62D390644946Db";
 const TRANSFER_TOPIC="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const TYPES={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"application/javascript; charset=utf-8",".json":"application/json; charset=utf-8"};
 let config={from:DEFAULT_FROM,to:DEFAULT_TO},transfers=[],lastBlock=null,lastPoll=null,statusMessage="Starting monitor…",busy=false;
 const decimalsCache=new Map(),blockTimeCache=new Map();
-async function rpc(method,params=[]){const response=await fetch(RPC_URL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error("RPC HTTP "+response.status);const data=await response.json();if(data.error)throw Error(data.error.message||"RPC error");return data.result}
+async function rpc(method,params=[]){let failures=[];for(const endpoint of RPC_URLS){try{const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error("HTTP "+response.status);const data=await response.json();if(data.error)throw Error(data.error.message||"RPC error");return data.result}catch(e){failures.push(new URL(endpoint).host+": "+e.message)}}throw Error("All BSC RPC endpoints failed: "+failures.join(" | "))}
 function topicAddress(a){return "0x"+a.toLowerCase().replace(/^0x/,"").padStart(64,"0")}
 function validAddress(a){return /^0x[a-fA-F0-9]{40}$/.test(a)}
 async function tokenDecimals(address){const key=address.toLowerCase();if(decimalsCache.has(key))return decimalsCache.get(key);const promise=(async()=>{try{const result=await rpc("eth_call",[{to:address,data:"0x313ce567"},"latest"]);const n=Number(BigInt(result));return Number.isInteger(n)&&n>=0&&n<=255?n:18}catch(_){return 18}})();decimalsCache.set(key,promise);return promise}
