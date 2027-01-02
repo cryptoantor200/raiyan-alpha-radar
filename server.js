@@ -1,6 +1,9 @@
 // Raiyan Alpha Radar - Alpha intermediary transfer monitor (BSC)
 const http=require("http"),fs=require("fs"),path=require("path");
-const PORT=process.env.PORT||3000,ROOT=__dirname;\n// Set BSC_RPC_URL in Render to a dedicated/provider RPC. Multiple comma-separated URLs are supported.\nconst CUSTOM_RPC_URLS=(process.env.BSC_RPC_URL||"").split(",").map(x=>x.trim()).filter(Boolean);\nconst RPC_URLS=[...new Set([...CUSTOM_RPC_URLS,"https://bsc.drpc.org","https://rpc.ankr.com/bsc","https://binance.llamarpc.com","https://bsc.meowrpc.com","https://bsc-dataseed.bnbchain.org","https://bsc-dataseed-public.bnbchain.org","https://bsc-dataseed.nariox.org","https://bsc-dataseed.defibit.io","https://bsc-dataseed.ninicoin.io","https://bsc-dataseed.binance.org","https://bsc-dataseed1.binance.org","https://bsc-dataseed2.binance.org","https://bsc-dataseed3.binance.org","https://bsc-dataseed4.binance.org"])];
+const PORT=process.env.PORT||3000,ROOT=__dirname;
+// Set BSC_RPC_URL in Render to a dedicated/provider RPC. Multiple comma-separated URLs are supported.
+const CUSTOM_RPC_URLS=(process.env.BSC_RPC_URL||"").split(",").map(x=>x.trim()).filter(Boolean);
+const RPC_URLS=[...new Set([...CUSTOM_RPC_URLS,"https://bsc.drpc.org","https://rpc.ankr.com/bsc","https://binance.llamarpc.com","https://bsc.meowrpc.com","https://bsc-dataseed.bnbchain.org","https://bsc-dataseed-public.bnbchain.org","https://bsc-dataseed.nariox.org","https://bsc-dataseed.defibit.io","https://bsc-dataseed.ninicoin.io","https://bsc-dataseed.binance.org","https://bsc-dataseed1.binance.org","https://bsc-dataseed2.binance.org","https://bsc-dataseed3.binance.org","https://bsc-dataseed4.binance.org"])];
 const DEFAULT_FROM="0xb5893a55965a4a01c239f852d93ac47942415231",DEFAULT_TO="0x73D8bD54F7Cf5FAb43fE4Ef40A62D390644946Db";
 const TRANSFER_TOPIC="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const TYPES={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"application/javascript; charset=utf-8",".json":"application/json; charset=utf-8"};
